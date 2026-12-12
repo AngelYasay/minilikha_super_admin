@@ -489,6 +489,17 @@ async function upsertTransaction(centralClient, orgRow, tx, changedTables, exist
         [orgRow.id, tx.externalSource, tx.externalId, tx.invoiceNo]
       )
 
+  const shippingMethod = String(tx.shippingMethod || '').trim()
+  const trackingNumber = String(tx.trackingNumber || '').trim()
+  const logisticsStatus = String(tx.logisticsStatus || '').trim()
+  const shippingAddress = String(tx.shippingAddress || '').trim()
+  const shippingFee = Math.round(Number(tx.shippingFee || 0) * 100) / 100
+  const deliveryDate = tx.deliveryDate
+    ? (tx.deliveryDate instanceof Date ? tx.deliveryDate.toISOString().slice(0, 10) : String(tx.deliveryDate).slice(0, 10))
+    : ''
+  const deliveryNotes = String(tx.deliveryNotes || '').trim()
+  const discountAmount = Math.round(Number(tx.discountAmount || 0) * 100) / 100
+
   if (found.length > 0) {
     const cur = found[0]
     const dateOnly = value => value instanceof Date ? value.toISOString().slice(0, 10) : String(value || '').slice(0, 10)
@@ -500,7 +511,15 @@ async function upsertTransaction(centralClient, orgRow, tx, changedTables, exist
       cur.customer_name === tx.customerName &&
       cur.product_summary === tx.productSummary &&
       cur.external_id === tx.externalId &&
-      (!resolvedCustId || cur.customer_id === resolvedCustId)
+      (!resolvedCustId || cur.customer_id === resolvedCustId) &&
+      (cur.shipping_method || '') === shippingMethod &&
+      (cur.tracking_number || '') === trackingNumber &&
+      (cur.logistics_status || '') === logisticsStatus &&
+      (cur.shipping_address || '') === shippingAddress &&
+      Number(cur.shipping_fee || 0) === shippingFee &&
+      (cur.delivery_date || '') === deliveryDate &&
+      (cur.delivery_notes || '') === deliveryNotes &&
+      Number(cur.discount_amount || 0) === discountAmount
 
     if (same) return 0
 
@@ -509,12 +528,19 @@ async function upsertTransaction(centralClient, orgRow, tx, changedTables, exist
           SET invoice_no = $1, status = $2, amount = $3, subtotal = $4, tax_amount = $5, tx_date = $6,
               customer_id = COALESCE($7, customer_id), customer_name = $8,
               product_summary = $9, items_count = $10, payment_method = $11,
-              external_source = $12, external_id = $13, updated_by = $14
-        WHERE id = $15`,
+              shipping_method = $12, tracking_number = $13, logistics_status = $14,
+              shipping_address = $15, shipping_fee = $16, delivery_date = $17,
+              delivery_notes = $18, discount_amount = $19,
+              external_source = $20, external_id = $21, updated_by = $22
+        WHERE id = $23`,
       [
         tx.invoiceNo, tx.status, tx.amount, tx.subtotal, tx.taxAmount, tx.txDate,
         resolvedCustId, tx.customerName,
-        tx.productSummary, tx.itemsCount, tx.paymentMethod, tx.externalSource, tx.externalId,
+        tx.productSummary, tx.itemsCount, tx.paymentMethod,
+        shippingMethod, trackingNumber, logisticsStatus,
+        shippingAddress, shippingFee, deliveryDate,
+        deliveryNotes, discountAmount,
+        tx.externalSource, tx.externalId,
         `${tx.externalSource}-sync`, cur.id,
       ]
     )
@@ -540,14 +566,33 @@ async function upsertTransaction(centralClient, orgRow, tx, changedTables, exist
   }
 
   const { rows: txIns } = await centralClient.query(
-    `INSERT INTO public.transactions (invoice_no, org_id, org_name, customer_id, customer_name, product_summary, division, tx_date, items_count, subtotal, tax_rate, tax_amount, amount, payment_method, status, external_source, external_id, updated_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 12, $11, $12, $13, $14, $15, $16, $17)
-     ON CONFLICT (invoice_no) DO UPDATE SET external_source = EXCLUDED.external_source, external_id = EXCLUDED.external_id
+    `INSERT INTO public.transactions (
+       invoice_no, org_id, org_name, customer_id, customer_name, product_summary, division, tx_date,
+       items_count, subtotal, tax_rate, tax_amount, amount, payment_method, status,
+       shipping_method, tracking_number, logistics_status, shipping_address, shipping_fee,
+       delivery_date, delivery_notes, discount_amount,
+       external_source, external_id, updated_by
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 12, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
+     ON CONFLICT (invoice_no) DO UPDATE SET
+       shipping_method = EXCLUDED.shipping_method,
+       tracking_number = EXCLUDED.tracking_number,
+       logistics_status = EXCLUDED.logistics_status,
+       shipping_address = EXCLUDED.shipping_address,
+       shipping_fee = EXCLUDED.shipping_fee,
+       delivery_date = EXCLUDED.delivery_date,
+       delivery_notes = EXCLUDED.delivery_notes,
+       discount_amount = EXCLUDED.discount_amount,
+       external_source = EXCLUDED.external_source,
+       external_id = EXCLUDED.external_id
      RETURNING id`,
     [
       tx.invoiceNo, orgRow.id, orgRow.name, resolvedCustId, tx.customerName,
       tx.productSummary, orgRow.name, tx.txDate, tx.itemsCount, tx.subtotal, tx.taxAmount,
-      tx.amount, tx.paymentMethod, tx.status, tx.externalSource, tx.externalId, `${tx.externalSource}-sync`,
+      tx.amount, tx.paymentMethod, tx.status,
+      shippingMethod, trackingNumber, logisticsStatus, shippingAddress, shippingFee,
+      deliveryDate, deliveryNotes, discountAmount,
+      tx.externalSource, tx.externalId, `${tx.externalSource}-sync`,
     ]
   )
   const txId = txIns[0]?.id
@@ -810,6 +855,14 @@ async function pullBeadOrg(centralClient, orgClient, orgRow, cfg, changedTables)
         amount,
         paymentMethod: ord.payment_method || 'Cash',
         status,
+        shippingMethod: ord.shipping_method || '',
+        trackingNumber: ord.tracking_number || '',
+        logisticsStatus: ord.order_status || '',
+        shippingAddress: ord.shipping_address || ord.account_address || '',
+        shippingFee: Number(ord.shipping_fee || 0),
+        deliveryDate: '',
+        deliveryNotes: ord.delivery_notes || '',
+        discountAmount: 0,
         items: items.map(i => ({
           productName: i.product_name,
           qty: Number(i.quantity || 1),
@@ -1091,6 +1144,14 @@ async function pullCrochetOrg(centralClient, orgClient, orgRow, cfg, changedTabl
         amount,
         paymentMethod: t.payment_method || 'Cash',
         status,
+        shippingMethod: t.courier_name || '',
+        trackingNumber: t.tracking_number || '',
+        logisticsStatus: t.order_status || '',
+        shippingAddress: t.delivery_address || '',
+        shippingFee: Number(t.shipping_fee || 0),
+        deliveryDate: t.delivery_date || '',
+        deliveryNotes: '',
+        discountAmount: Number(t.discount_amount || 0),
         items: mappedItems,
       }, changedTables, null, custLookup)
     }
@@ -1213,6 +1274,19 @@ async function pullClayOrg(centralClient, orgClient, orgRow, cfg, changedTables)
       const taxAmount = Math.max(0, Math.round((amount - subtotal) * 100) / 100)
       const txDate = ord.created_at ? new Date(ord.created_at).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10)
 
+      const clayBrgy = String(ord.barangay || '').trim()
+      const clayAddress = [
+        ord.delivery_address,
+        clayBrgy ? (/^brgy\.?/i.test(clayBrgy) ? clayBrgy : `Brgy. ${clayBrgy}`) : '',
+        ord.city,
+        ord.province,
+        ord.postal_code,
+      ].map(v => String(v || '').trim()).filter(Boolean).join(', ')
+      const clayNotes = [ord.delivery_instructions, ord.courier_notes]
+        .map(v => String(v || '').trim())
+        .filter(Boolean)
+        .join(' · ')
+
       count += await upsertTransaction(centralClient, orgRow, {
         externalSource: 'clay',
         externalId: extId,
@@ -1227,6 +1301,14 @@ async function pullClayOrg(centralClient, orgClient, orgRow, cfg, changedTables)
         amount,
         paymentMethod: ord.payment_method || 'Cash',
         status,
+        shippingMethod: ord.shipping_option || '',
+        trackingNumber: ord.tracking_number || '',
+        logisticsStatus: ord.logistics_status || ord.status || '',
+        shippingAddress: clayAddress,
+        shippingFee: Number(ord.shipping || 0),
+        deliveryDate: '',
+        deliveryNotes: clayNotes,
+        discountAmount: Number(ord.discount || 0),
         items: items.map(i => ({
           productName: i.product_name,
           qty: Number(i.quantity || 1),

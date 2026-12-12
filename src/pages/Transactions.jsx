@@ -43,10 +43,18 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
 
   useFocusFlash(resolvedFocus, 'transactions', clearFocus)
 
+  const logisticsBadgeStyle = (status) => {
+    const s = String(status || '').toLowerCase()
+    if (['delivered', 'completed'].includes(s)) return { background: '#dcfce7', color: '#15803d' }
+    if (['shipped', 'in transit', 'out for delivery', 'processing', 'preparing parcel', 'confirmed'].includes(s)) return { background: '#dbeafe', color: '#1d4ed8' }
+    if (['cancelled', 'failed', 'returned'].includes(s)) return { background: '#fee2e2', color: '#b91c1c' }
+    return { background: '#fef3c7', color: '#b45309' }
+  }
+
   const filtered = transactions.filter(tx =>
     (filterOrg === 'All' || tx.org === filterOrg) &&
     (filterStatus === 'All' || tx.status === filterStatus) &&
-    [tx.customer, tx.id, tx.product, tx.division, tx.payment].join(' ').toLowerCase().includes(search.toLowerCase())
+    [tx.customer, tx.id, tx.product, tx.division, tx.payment, tx.shippingMethod, tx.trackingNumber, tx.logisticsStatus].join(' ').toLowerCase().includes(search.toLowerCase())
   )
   const curPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / PER_PAGE)))
 
@@ -258,6 +266,51 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
               <div><div className="text-xs" style={{ color: 'var(--text-muted)' }}>Total Qty</div><div className="text-sm font-semibold">{detailTx.items}</div></div>
             </div>
             <div className="mb-4">
+              <div className="text-xs font-semibold mb-2" style={{ color: 'var(--text-muted)' }}>Logistics &amp; Fulfillment</div>
+              <div className="grid grid-cols-2 gap-3 p-3 rounded-xl" style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
+                <div>
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Courier / Shipping Method</div>
+                  <div className="text-sm font-medium">{detailTx.shippingMethod || '—'}</div>
+                </div>
+                <div>
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Logistics Status</div>
+                  <div className="mt-0.5">
+                    {detailTx.logisticsStatus ? (
+                      <span className="inline-block text-xs font-semibold px-2 py-0.5 rounded-full" style={logisticsBadgeStyle(detailTx.logisticsStatus)}>
+                        {detailTx.logisticsStatus}
+                      </span>
+                    ) : <span className="text-sm">—</span>}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Tracking Number</div>
+                  <div className="text-sm font-mono font-medium" style={{ color: detailTx.trackingNumber ? 'var(--primary)' : 'inherit' }}>
+                    {detailTx.trackingNumber || '—'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Shipping Fee</div>
+                  <div className="text-sm font-medium">{peso(detailTx.shippingFee || 0)}</div>
+                </div>
+                {detailTx.deliveryDate && (
+                  <div className="col-span-2">
+                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Delivery Date</div>
+                    <div className="text-sm">{formatDate(detailTx.deliveryDate, settings)}</div>
+                  </div>
+                )}
+                <div className="col-span-2">
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Delivery Address</div>
+                  <div className="text-sm">{detailTx.shippingAddress || '—'}</div>
+                </div>
+                {detailTx.deliveryNotes && (
+                  <div className="col-span-2">
+                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Delivery Notes</div>
+                    <div className="text-sm">{detailTx.deliveryNotes}</div>
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="mb-4">
               <div className="text-xs font-semibold mb-2" style={{ color: 'var(--text-muted)' }}>Line Items</div>
               <table className="table-soft">
                 <thead><tr><th>Item</th><th>Qty</th><th>Unit Price</th><th>Total</th></tr></thead>
@@ -276,6 +329,12 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
             <div className="flex flex-col gap-1 p-3 rounded-xl text-sm" style={{ background: 'var(--tint)' }}>
               <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Subtotal</span><span>{peso(detailTx.subtotal ?? (detailTx.amount / (1 + taxRateFor(orgs, detailTx.org) / 100)))}</span></div>
               <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Tax ({detailTx.taxRate ?? taxRateFor(orgs, detailTx.org)}%)</span><span>{peso(detailTx.taxAmount ?? (detailTx.amount - detailTx.amount / (1 + taxRateFor(orgs, detailTx.org) / 100)))}</span></div>
+              {Number(detailTx.shippingFee || 0) > 0 && (
+                <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Shipping Fee</span><span>{peso(detailTx.shippingFee)}</span></div>
+              )}
+              {Number(detailTx.discountAmount || 0) > 0 && (
+                <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Discount</span><span style={{ color: '#15803d' }}>-{peso(detailTx.discountAmount)}</span></div>
+              )}
               <div className="flex justify-between font-bold text-base pt-1" style={{ borderTop: '1px solid var(--border)' }}><span>Grand Total</span><span style={{ color: 'var(--primary)' }}>{peso(detailTx.amount)}</span></div>
             </div>
             <div className="flex justify-end gap-2 mt-4">

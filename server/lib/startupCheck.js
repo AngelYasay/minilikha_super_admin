@@ -29,7 +29,11 @@ const REQUIRED_COLUMNS = {
   products: ['org_id', 'updated_by', 'external_source', 'external_id'],
   inventory_items: ['org_id', 'updated_by', 'external_source', 'external_id'],
   raw_materials: ['org_id', 'updated_by', 'external_source', 'external_id'],
-  transactions: ['org_id', 'updated_by', 'external_source', 'external_id'],
+  transactions: [
+    'org_id', 'updated_by', 'external_source', 'external_id',
+    'shipping_method', 'tracking_number', 'logistics_status',
+    'shipping_address', 'shipping_fee', 'delivery_date', 'delivery_notes', 'discount_amount',
+  ],
   customers: ['org_id', 'org_ids', 'updated_by', 'external_source', 'external_id'],
   staff: ['org_id', 'org_ids', 'updated_by', 'external_source', 'external_id'],
   suppliers: ['org_id', 'source_id', 'external_source', 'external_id', 'synced_at', 'is_deleted'],
