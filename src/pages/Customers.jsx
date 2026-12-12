@@ -7,6 +7,9 @@ export default function Customers({ customers, orgs, toast, transactions = [], f
   const settings = useAppSettings()
   const [search, setSearch] = useState('')
   const [filterOrg, setFilterOrg] = useState('All')
+  const [filterOrders, setFilterOrders] = useState('All')
+  const [filterPeriod, setFilterPeriod] = useState('All')
+  const [sortOrder, setSortOrder] = useState('latest')
   const [viewItem, setViewItem] = useState(null)
   const [page, setPage] = useState(1)
   const PER_PAGE = 30
@@ -14,16 +17,74 @@ export default function Customers({ customers, orgs, toast, transactions = [], f
   useEffect(() => {
     if (focus?.type !== 'customers' || !focus.id) return
     setFilterOrg('All')
+    setFilterOrders('All')
+    setFilterPeriod('All')
     setSearch('')
     setPage(1)
   }, [focus])
 
   useFocusFlash(focus, 'customers', clearFocus)
 
-  const filtered = customers.filter(c =>
-    (filterOrg === 'All' || (c.orgs || []).includes(filterOrg)) &&
-    (c.name.toLowerCase().includes(search.toLowerCase()) || (c.email || '').toLowerCase().includes(search.toLowerCase()))
-  )
+  const parseCustomerDateMs = (c) => {
+    const raw = String(c?.last || '').trim()
+    if (raw && raw.toLowerCase() === 'today') {
+      const now = new Date()
+      return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+    }
+    if (raw && raw.toLowerCase() !== 'never' && raw !== '—') {
+      const parsed = Date.parse(raw)
+      if (Number.isFinite(parsed)) return parsed
+    }
+    const updated = Date.parse(c?.updatedAt || '')
+    return Number.isFinite(updated) ? updated : null
+  }
+
+  const nowMs = Date.now()
+  const startOfYearMs = new Date(new Date().getFullYear(), 0, 1).getTime()
+
+  const hasActiveFilters = filterOrg !== 'All' || filterOrders !== 'All' || filterPeriod !== 'All' || Boolean(search.trim())
+
+  const resetFilters = () => {
+    setFilterOrg('All')
+    setFilterOrders('All')
+    setFilterPeriod('All')
+    setSearch('')
+    setPage(1)
+  }
+
+  const filtered = customers
+    .filter(c => {
+      const orders = Number(c.orders || 0)
+      const total = Number(c.total || 0)
+      const dateMs = parseCustomerDateMs(c)
+      const matchesOrders =
+        filterOrders === 'All' ||
+        (filterOrders === 'has_orders' && orders > 0) ||
+        (filterOrders === 'repeat' && orders >= 2) ||
+        (filterOrders === 'vip' && total >= 2000) ||
+        (filterOrders === 'no_orders' && orders === 0)
+      const matchesPeriod =
+        filterPeriod === 'All' ||
+        (dateMs !== null && (
+          (filterPeriod === '30d' && (nowMs - dateMs) <= 30 * 86400000) ||
+          (filterPeriod === '90d' && (nowMs - dateMs) <= 90 * 86400000) ||
+          (filterPeriod === 'year' && dateMs >= startOfYearMs)
+        ))
+      const q = search.toLowerCase()
+      const matchesSearch =
+        (c.name || '').toLowerCase().includes(q) ||
+        (c.email || '').toLowerCase().includes(q) ||
+        (c.phone || '').toLowerCase().includes(q)
+      return (filterOrg === 'All' || (c.orgs || []).includes(filterOrg)) && matchesOrders && matchesPeriod && matchesSearch
+    })
+    .sort((a, b) => {
+      const am = parseCustomerDateMs(a)
+      const bm = parseCustomerDateMs(b)
+      if (am === null && bm === null) return 0
+      if (am === null) return 1
+      if (bm === null) return -1
+      return sortOrder === 'oldest' ? am - bm : bm - am
+    })
   const pageCount = Math.max(1, Math.ceil(filtered.length / PER_PAGE))
   const curPage = Math.min(page, pageCount)
   const paged = filtered.slice((curPage - 1) * PER_PAGE, curPage * PER_PAGE)
@@ -39,7 +100,13 @@ export default function Customers({ customers, orgs, toast, transactions = [], f
   }
 
   const customerTx = viewItem
-    ? transactions.filter(t => (t.customer || '').trim().toLowerCase() === (viewItem.name || '').trim().toLowerCase())
+    ? transactions
+        .filter(t => (t.customer || '').trim().toLowerCase() === (viewItem.name || '').trim().toLowerCase())
+        .sort((a, b) => {
+          const ad = Date.parse(String(a.date || '').slice(0, 10)) || Date.parse(a.createdAt || '') || 0
+          const bd = Date.parse(String(b.date || '').slice(0, 10)) || Date.parse(b.createdAt || '') || 0
+          return sortOrder === 'oldest' ? ad - bd : bd - ad
+        })
     : []
 
   return (
@@ -53,13 +120,33 @@ export default function Customers({ customers, orgs, toast, transactions = [], f
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 mb-4">
+      <div className="flex flex-wrap gap-2 mb-4 items-center">
         <select style={{ width: 'auto', padding: '6px 12px', fontSize: 13 }} value={filterOrg} onChange={e => { setFilterOrg(e.target.value); setPage(1) }}>
           <option value="All">Organization: All</option>
           {orgs.map(o => <option key={o.id}>{o.name}</option>)}
         </select>
+        <select style={{ width: 'auto', padding: '6px 12px', fontSize: 13 }} value={filterOrders} onChange={e => { setFilterOrders(e.target.value); setPage(1) }}>
+          <option value="All">Orders: All</option>
+          <option value="has_orders">Has Orders (1+)</option>
+          <option value="repeat">Repeat Buyers (2+)</option>
+          <option value="vip">High Value (₱2,000+)</option>
+          <option value="no_orders">No Orders (0)</option>
+        </select>
+        <select style={{ width: 'auto', padding: '6px 12px', fontSize: 13 }} value={filterPeriod} onChange={e => { setFilterPeriod(e.target.value); setPage(1) }}>
+          <option value="All">Last Order: All Time</option>
+          <option value="30d">Last 30 Days</option>
+          <option value="90d">Last 90 Days</option>
+          <option value="year">This Year</option>
+        </select>
+        <select aria-label="Sort customers" style={{ width: 'auto', padding: '6px 12px', fontSize: 13 }} value={sortOrder} onChange={e => { setSortOrder(e.target.value); setPage(1) }}>
+          <option value="latest">Sort: Latest First</option>
+          <option value="oldest">Sort: Oldest First</option>
+        </select>
+        {hasActiveFilters && (
+          <button type="button" className="btn-ghost" style={{ padding: '6px 12px', fontSize: 12 }} onClick={resetFilters}>Clear</button>
+        )}
         <div className="flex-1" />
-        <input style={{ width: 'min(240px, 100%)' }} placeholder="Search by name or email..." value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} />
+        <input style={{ width: 'min(240px, 100%)' }} placeholder="Search name, email, or phone..." value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} />
       </div>
 
       <div className="card">
@@ -109,19 +196,21 @@ export default function Customers({ customers, orgs, toast, transactions = [], f
               {customerTx.length === 0 ? (
                 <p className="text-xs py-3" style={{ color: 'var(--text-muted)' }}>No recorded transactions for this customer yet.</p>
               ) : (
-                <table className="table-soft">
-                  <thead><tr><th>Invoice</th><th>Date</th><th>Organization</th><th>Amount</th></tr></thead>
-                  <tbody>
-                    {customerTx.map(tx => (
-                      <tr key={tx.id}>
-                        <td className="font-mono text-xs">{tx.id}</td>
-                        <td className="text-xs">{formatDate(tx.date, settings)}</td>
-                        <td><OrgBadge name={tx.org} /></td>
-                        <td className="text-xs font-semibold">{peso(tx.amount)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <div className="table-wrap">
+                  <table className="table-soft">
+                    <thead><tr><th>Invoice</th><th>Date</th><th>Organization</th><th style={{ textAlign: 'right' }}>Amount</th></tr></thead>
+                    <tbody>
+                      {customerTx.map(tx => (
+                        <tr key={tx.id}>
+                          <td className="font-mono text-xs whitespace-nowrap">{tx.id}</td>
+                          <td className="text-xs whitespace-nowrap">{formatDate(tx.date, settings)}</td>
+                          <td><OrgBadge name={tx.org} /></td>
+                          <td className="text-xs font-semibold whitespace-nowrap" style={{ textAlign: 'right' }}>{peso(tx.amount)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
             <div className="flex justify-end gap-2 mt-5">

@@ -350,29 +350,31 @@ export default function Products({ products, setProducts, orgs, categories = {},
               {productTx.length === 0 ? (
                 <p className="text-xs py-2" style={{ color: 'var(--text-muted)' }}>No recorded transactions for this product yet.</p>
               ) : (
-                <table className="table-soft">
-                  <thead><tr><th>Invoice</th><th>Date</th><th>Customer</th><th>Qty</th><th>Amount</th></tr></thead>
-                  <tbody>
-                    {productTx.map(tx => {
-                      const nameLower = (viewItem.name || '').trim().toLowerCase()
-                      const matchedLine = Array.isArray(tx.lineItems)
-                        ? tx.lineItems.find(li =>
-                            (li.productId && String(li.productId) === String(viewItem.id)) ||
-                            (li.name || '').trim().toLowerCase() === nameLower
-                          )
-                        : null
-                      return (
-                        <tr key={tx.id}>
-                          <td className="font-mono text-xs">{tx.id}</td>
-                          <td className="text-xs">{formatDate(tx.date, settings)}</td>
-                          <td className="text-xs">{tx.customer || '—'}</td>
-                          <td className="text-xs">{matchedLine ? matchedLine.qty : (tx.items ?? 1)}</td>
-                          <td className="text-xs font-semibold">{peso(matchedLine ? matchedLine.lineTotal : tx.amount)}</td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
+                <div className="table-wrap">
+                  <table className="table-soft">
+                    <thead><tr><th>Invoice</th><th>Date</th><th>Customer</th><th style={{ textAlign: 'right' }}>Qty</th><th style={{ textAlign: 'right' }}>Amount</th></tr></thead>
+                    <tbody>
+                      {productTx.map(tx => {
+                        const nameLower = (viewItem.name || '').trim().toLowerCase()
+                        const matchedLine = Array.isArray(tx.lineItems)
+                          ? tx.lineItems.find(li =>
+                              (li.productId && String(li.productId) === String(viewItem.id)) ||
+                              (li.name || '').trim().toLowerCase() === nameLower
+                            )
+                          : null
+                        return (
+                          <tr key={tx.id}>
+                            <td className="font-mono text-xs whitespace-nowrap">{tx.id}</td>
+                            <td className="text-xs whitespace-nowrap">{formatDate(tx.date, settings)}</td>
+                            <td className="text-xs">{tx.customer || '—'}</td>
+                            <td className="text-xs whitespace-nowrap" style={{ textAlign: 'right' }}>{matchedLine ? matchedLine.qty : (tx.items ?? 1)}</td>
+                            <td className="text-xs font-semibold whitespace-nowrap" style={{ textAlign: 'right' }}>{peso(matchedLine ? matchedLine.lineTotal : tx.amount)}</td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
 

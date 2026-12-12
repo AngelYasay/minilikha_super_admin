@@ -366,7 +366,7 @@ export default function Dashboard({ setPage, orgs: allOrgs, products: allProduct
                 <tr key={tx.id}>
                   <td className="text-xs" style={{ color: 'var(--text-muted)' }}>{i + 1}</td>
                   <td className="font-mono text-xs" style={{ color: 'var(--primary)', fontWeight: 600 }}>{tx.id}</td>
-                  <td><div className="flex items-center gap-2.5"><ProductThumb src={productImage(products, tx.product, tx.org)} name={tx.product} /><div className="min-w-0"><div className="text-sm font-medium">{tx.product}</div><div className="text-xs" style={{ color: 'var(--text-muted)' }}>{tx.customer}</div></div></div></td>
+                  <td><div className="flex items-center gap-2.5" style={{ maxWidth: 240 }}><ProductThumb src={productImage(products, tx.product, tx.org)} name={tx.product} /><div className="min-w-0"><div className="text-sm font-medium truncate" title={tx.product}>{tx.product}</div><div className="text-xs truncate" style={{ color: 'var(--text-muted)' }} title={tx.customer}>{tx.customer}</div></div></div></td>
                   <td><OrgBadge name={tx.org} /></td>
                   <td className="font-semibold">{peso(tx.amount)}</td>
                   <td><StatusBadge s={tx.status} /></td>

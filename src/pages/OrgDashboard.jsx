@@ -366,7 +366,7 @@ export default function OrgDashboard({ orgName, orgs, products, transactions, in
               {filteredTx.slice(0, 5).map(t => (
                 <tr key={t.id}>
                   <td className="text-xs font-mono">{t.id}</td>
-                  <td><div className="flex items-center gap-2"><ProductThumb src={productImage(products, t.product, t.org)} name={t.product} size={32} /><span className="text-xs font-medium">{t.product}</span></div></td>
+                  <td><div className="flex items-center gap-2" style={{ maxWidth: 200 }}><ProductThumb src={productImage(products, t.product, t.org)} name={t.product} size={32} /><span className="text-xs font-medium truncate" title={t.product}>{t.product}</span></div></td>
                   <td className="text-xs">{t.customer}</td>
                   <td className="text-sm font-medium">{peso(t.amount)}</td>
                   <td><StatusBadge s={t.status} /></td>

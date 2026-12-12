@@ -355,7 +355,12 @@ html, body { overflow-x: clip; max-width: 100%; }
 main.app-main { min-width: 0; }
 main.app-main > .page-enter { min-width: 0; max-width: 100%; }
 .modal-overlay { padding: 16px; }
-.modal-overlay > .card { max-width: 100%; max-height: 92vh; overflow-y: auto; }
+.modal-overlay > .card { max-width: 100%; max-height: 92vh; overflow-y: auto; overflow-x: hidden; }
+.modal-overlay > .card:has(table) { overflow-x: hidden; }
+.modal-overlay > .card table { width: 100%; min-width: 0; }
+.modal-overlay > .card th { white-space: nowrap; }
+.modal-overlay > .card td { white-space: normal; overflow-wrap: anywhere; }
+.table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .topbar-dropdown { max-width: calc(100vw - 24px); }
 .card:has(table) { overflow-x: auto; }
 .card table { width: 100%; min-width: max-content; }

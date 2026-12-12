@@ -381,22 +381,24 @@ export default function Staff({ staff, setStaff, onSaveStaff, onDeleteStaff, onA
                       </button>
                     ))}
                   </div>
-                  <table className="table-soft">
-                    <thead><tr><th>Module</th><th style={{ textAlign: 'center', width: 100 }}>View</th><th style={{ textAlign: 'center', width: 100 }}>Edit</th><th style={{ textAlign: 'center', width: 100 }}>Delete</th></tr></thead>
-                    <tbody>
-                      {Object.entries(form.perms).map(([module, p]) => (
-                        <tr key={module}>
-                          <td className="text-sm font-medium">{module}</td>
-                          {['view', 'edit', 'del'].map(k => (
-                            <td key={k} style={{ textAlign: 'center' }}>
-                              <input type="checkbox" style={{ width: 'auto', cursor: 'pointer', accentColor: 'var(--primary)' }} checked={p[k]} aria-label={`${module} ${k}`}
-                                onChange={() => setForm({ ...form, perms: { ...form.perms, [module]: { ...p, [k]: !p[k] } } })} />
-                            </td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <div className="table-wrap">
+                    <table className="table-soft">
+                      <thead><tr><th>Module</th><th style={{ textAlign: 'center', width: 100 }}>View</th><th style={{ textAlign: 'center', width: 100 }}>Edit</th><th style={{ textAlign: 'center', width: 100 }}>Delete</th></tr></thead>
+                      <tbody>
+                        {Object.entries(form.perms).map(([module, p]) => (
+                          <tr key={module}>
+                            <td className="text-sm font-medium">{module}</td>
+                            {['view', 'edit', 'del'].map(k => (
+                              <td key={k} style={{ textAlign: 'center' }}>
+                                <input type="checkbox" style={{ width: 'auto', cursor: 'pointer', accentColor: 'var(--primary)' }} checked={p[k]} aria-label={`${module} ${k}`}
+                                  onChange={() => setForm({ ...form, perms: { ...form.perms, [module]: { ...p, [k]: !p[k] } } })} />
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
             </div>

@@ -6,6 +6,12 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
   const settings = useAppSettings()
   const [filterOrg, setFilterOrg] = useState('All')
   const [filterStatus, setFilterStatus] = useState('All')
+  const [filterPayment, setFilterPayment] = useState('All')
+  const [filterCourier, setFilterCourier] = useState('All')
+  const [filterLogistics, setFilterLogistics] = useState('All')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
+  const [sortOrder, setSortOrder] = useState('latest')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [showModal, setShowModal] = useState(false)
@@ -36,10 +42,15 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
     if (focus?.type !== 'transactions' || !focus.id) return
     setFilterOrg('All')
     setFilterStatus('All')
+    setFilterPayment('All')
+    setFilterCourier('All')
+    setFilterLogistics('All')
+    setDateFrom('')
+    setDateTo('')
     setSearch('')
-    const idx = transactions.findIndex(tx => String(tx.id) === String(focus.id) || String(tx.uuid) === String(focus.id))
+    const idx = sortedTransactions.findIndex(tx => String(tx.id) === String(focus.id) || String(tx.uuid) === String(focus.id))
     if (idx >= 0) setPage(Math.floor(idx / PER_PAGE) + 1)
-  }, [focus, transactions])
+  }, [focus, transactions, sortOrder])
 
   useFocusFlash(resolvedFocus, 'transactions', clearFocus)
 
@@ -51,11 +62,50 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
     return { background: '#fef3c7', color: '#b45309' }
   }
 
-  const filtered = transactions.filter(tx =>
-    (filterOrg === 'All' || tx.org === filterOrg) &&
-    (filterStatus === 'All' || tx.status === filterStatus) &&
-    [tx.customer, tx.id, tx.product, tx.division, tx.payment, tx.shippingMethod, tx.trackingNumber, tx.logisticsStatus].join(' ').toLowerCase().includes(search.toLowerCase())
-  )
+  const paymentOptions = [...new Set(transactions.map(tx => String(tx.payment || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  const courierOptions = [...new Set(transactions.map(tx => String(tx.shippingMethod || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  const logisticsOptions = [...new Set(transactions.map(tx => String(tx.logisticsStatus || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+
+  const txTimestamp = (tx) => {
+    const d = Date.parse(String(tx.date || '').slice(0, 10))
+    const c = Date.parse(tx.createdAt || '')
+    return [Number.isFinite(d) ? d : (Number.isFinite(c) ? c : 0), Number.isFinite(c) ? c : 0]
+  }
+
+  const sortedTransactions = [...transactions].sort((a, b) => {
+    const [ad, ac] = txTimestamp(a)
+    const [bd, bc] = txTimestamp(b)
+    const diff = ad !== bd ? ad - bd : ac - bc
+    return sortOrder === 'oldest' ? diff : -diff
+  })
+
+  const hasActiveFilters = filterOrg !== 'All' || filterStatus !== 'All' || filterPayment !== 'All' || filterCourier !== 'All' || filterLogistics !== 'All' || Boolean(dateFrom) || Boolean(dateTo) || Boolean(search.trim())
+
+  const resetFilters = () => {
+    setFilterOrg('All')
+    setFilterStatus('All')
+    setFilterPayment('All')
+    setFilterCourier('All')
+    setFilterLogistics('All')
+    setDateFrom('')
+    setDateTo('')
+    setSearch('')
+    setPage(1)
+  }
+
+  const filtered = sortedTransactions.filter(tx => {
+    const txDateKey = String(tx.date || '').slice(0, 10)
+    return (
+      (filterOrg === 'All' || tx.org === filterOrg) &&
+      (filterStatus === 'All' || tx.status === filterStatus) &&
+      (filterPayment === 'All' || String(tx.payment || '').trim() === filterPayment) &&
+      (filterCourier === 'All' || String(tx.shippingMethod || '').trim() === filterCourier) &&
+      (filterLogistics === 'All' || String(tx.logisticsStatus || '').trim() === filterLogistics) &&
+      (!dateFrom || (txDateKey && txDateKey >= dateFrom)) &&
+      (!dateTo || (txDateKey && txDateKey <= dateTo)) &&
+      [tx.customer, tx.id, tx.product, tx.division, tx.payment, tx.shippingMethod, tx.trackingNumber, tx.logisticsStatus].join(' ').toLowerCase().includes(search.toLowerCase())
+    )
+  })
   const curPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / PER_PAGE)))
 
   // Scorecard figures (always across all transactions, not the table filters)
@@ -208,7 +258,7 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
         ))}
       </div>
 
-      <div className="flex gap-2 mb-4 flex-wrap">
+      <div className="flex gap-2 mb-4 flex-wrap items-center">
         <select style={{ width: 'auto', padding: '6px 12px', fontSize: 13 }} value={filterOrg} onChange={e => { setFilterOrg(e.target.value); setPage(1) }}>
           <option value="All">All Organizations</option>
           {orgs.map(o => <option key={o.id}>{o.name}</option>)}
@@ -217,8 +267,33 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
           <option value="All">All Statuses</option>
           {['Success', 'Pending', 'Failed'].map(s => <option key={s}>{s}</option>)}
         </select>
+        <select style={{ width: 'auto', padding: '6px 12px', fontSize: 13 }} value={filterPayment} onChange={e => { setFilterPayment(e.target.value); setPage(1) }}>
+          <option value="All">All Payments</option>
+          {paymentOptions.map(p => <option key={p}>{p}</option>)}
+        </select>
+        {courierOptions.length > 0 && (
+          <select style={{ width: 'auto', padding: '6px 12px', fontSize: 13 }} value={filterCourier} onChange={e => { setFilterCourier(e.target.value); setPage(1) }}>
+            <option value="All">All Couriers</option>
+            {courierOptions.map(c => <option key={c}>{c}</option>)}
+          </select>
+        )}
+        {logisticsOptions.length > 0 && (
+          <select style={{ width: 'auto', padding: '6px 12px', fontSize: 13 }} value={filterLogistics} onChange={e => { setFilterLogistics(e.target.value); setPage(1) }}>
+            <option value="All">All Logistics</option>
+            {logisticsOptions.map(l => <option key={l}>{l}</option>)}
+          </select>
+        )}
+        <input type="date" aria-label="From date" title="From date" style={{ width: 'auto', padding: '5px 10px', fontSize: 13 }} value={dateFrom} onChange={e => { setDateFrom(e.target.value); setPage(1) }} />
+        <input type="date" aria-label="To date" title="To date" style={{ width: 'auto', padding: '5px 10px', fontSize: 13 }} value={dateTo} onChange={e => { setDateTo(e.target.value); setPage(1) }} />
+        <select aria-label="Sort transactions" style={{ width: 'auto', padding: '6px 12px', fontSize: 13 }} value={sortOrder} onChange={e => { setSortOrder(e.target.value); setPage(1) }}>
+          <option value="latest">Sort: Latest First</option>
+          <option value="oldest">Sort: Oldest First</option>
+        </select>
+        {hasActiveFilters && (
+          <button type="button" className="btn-ghost" style={{ padding: '6px 12px', fontSize: 12 }} onClick={resetFilters}>Clear</button>
+        )}
         <div className="flex-1" />
-        <input style={{ width: 'min(220px, 100%)' }} placeholder="Search sales ID, product, customer..." value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} />
+        <input style={{ width: 'min(220px, 100%)' }} placeholder="Search sales ID, product, tracking..." value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} />
       </div>
 
       <div className="card">
@@ -228,7 +303,7 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
             {filtered.slice((curPage - 1) * PER_PAGE, curPage * PER_PAGE).map(tx => (
               <tr key={tx.id} data-focus-id={`transactions:${tx.id}`} onClick={() => setDetailTx(tx)} style={{ cursor: 'pointer' }} title="Click to view transaction details">
                 <td className="font-mono text-xs" style={{ color: 'var(--primary)', fontWeight: 600 }}>{tx.id}</td>
-                <td><div className="flex items-center gap-2.5"><ProductThumb src={productImage(products, tx.product, tx.org)} name={tx.product || ''} /><span className="font-medium text-sm">{tx.product || '—'}</span></div></td>
+                <td><div className="flex items-center gap-2.5" style={{ maxWidth: 260 }}><ProductThumb src={productImage(products, tx.product, tx.org)} name={tx.product || ''} /><span className="font-medium text-sm truncate" title={tx.product || ''}>{tx.product || '—'}</span></div></td>
                 <td className="text-xs">{tx.division || '—'}</td>
                 <td className="text-sm">{tx.customer}</td>
                 <td className="text-xs whitespace-nowrap">{formatDate(tx.date, settings)}</td>
@@ -249,16 +324,16 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
 
       {detailTx && <Portal>
         <div className="modal-overlay" onClick={() => setDetailTx(null)}>
-          <div className="card" style={{ width: 'min(540px, 94vw)', maxHeight: '90vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
-            <div className="flex justify-between items-start mb-4">
-              <div>
+          <div className="card" style={{ width: 'min(600px, 94vw)', maxHeight: '90vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
+            <div className="flex justify-between items-start gap-3 mb-4">
+              <div className="min-w-0">
                 <div className="font-mono text-xs font-semibold" style={{ color: 'var(--primary)' }}>{detailTx.id}</div>
                 <h2 className="font-bold text-lg">Transaction Details</h2>
               </div>
-              <button onClick={() => setDetailTx(null)} style={{ fontSize: 20, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}>✕</button>
+              <button onClick={() => setDetailTx(null)} style={{ fontSize: 20, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer', flexShrink: 0 }}>✕</button>
             </div>
             <div className="grid grid-cols-2 gap-3 p-3 rounded-xl mb-4" style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
-              <div><div className="text-xs" style={{ color: 'var(--text-muted)' }}>Customer</div><div className="text-sm font-semibold">{detailTx.customer}</div></div>
+              <div><div className="text-xs" style={{ color: 'var(--text-muted)' }}>Customer</div><div className="text-sm font-semibold" style={{ overflowWrap: 'anywhere' }}>{detailTx.customer}</div></div>
               <div><div className="text-xs" style={{ color: 'var(--text-muted)' }}>Organization</div><div className="mt-0.5"><OrgBadge name={detailTx.org} /></div></div>
               <div><div className="text-xs" style={{ color: 'var(--text-muted)' }}>Date</div><div className="text-sm">{formatDate(detailTx.date, settings)}</div></div>
               <div><div className="text-xs" style={{ color: 'var(--text-muted)' }}>Payment Method</div><div className="text-sm">{detailTx.payment || '—'}</div></div>
@@ -284,7 +359,7 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
                 </div>
                 <div>
                   <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Tracking Number</div>
-                  <div className="text-sm font-mono font-medium" style={{ color: detailTx.trackingNumber ? 'var(--primary)' : 'inherit' }}>
+                  <div className="text-sm font-mono font-medium" style={{ color: detailTx.trackingNumber ? 'var(--primary)' : 'inherit', overflowWrap: 'anywhere' }}>
                     {detailTx.trackingNumber || '—'}
                   </div>
                 </div>
@@ -300,31 +375,40 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
                 )}
                 <div className="col-span-2">
                   <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Delivery Address</div>
-                  <div className="text-sm">{detailTx.shippingAddress || '—'}</div>
+                  <div className="text-sm" style={{ overflowWrap: 'anywhere' }}>{detailTx.shippingAddress || '—'}</div>
                 </div>
                 {detailTx.deliveryNotes && (
                   <div className="col-span-2">
                     <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Delivery Notes</div>
-                    <div className="text-sm">{detailTx.deliveryNotes}</div>
+                    <div className="text-sm" style={{ overflowWrap: 'anywhere' }}>{detailTx.deliveryNotes}</div>
                   </div>
                 )}
               </div>
             </div>
             <div className="mb-4">
               <div className="text-xs font-semibold mb-2" style={{ color: 'var(--text-muted)' }}>Line Items</div>
-              <table className="table-soft">
-                <thead><tr><th>Item</th><th>Qty</th><th>Unit Price</th><th>Total</th></tr></thead>
-                <tbody>
-                  {(detailTx.lineItems?.length ? detailTx.lineItems : [{ name: detailTx.product, qty: detailTx.items, price: detailTx.items ? detailTx.amount / detailTx.items : detailTx.amount, lineTotal: detailTx.amount }]).map((li, i) => (
-                    <tr key={i}>
-                      <td className="text-sm font-medium">{li.name}</td>
-                      <td className="text-xs">{li.qty}</td>
-                      <td className="text-xs">{peso(li.price)}</td>
-                      <td className="text-xs font-semibold">{peso(li.lineTotal ?? li.qty * li.price)}</td>
+              <div className="table-wrap">
+                <table className="table-soft">
+                  <thead>
+                    <tr>
+                      <th>Item</th>
+                      <th style={{ textAlign: 'right', width: 52 }}>Qty</th>
+                      <th style={{ textAlign: 'right', width: 96 }}>Unit Price</th>
+                      <th style={{ textAlign: 'right', width: 96 }}>Total</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {(detailTx.lineItems?.length ? detailTx.lineItems : [{ name: detailTx.product, qty: detailTx.items, price: detailTx.items ? detailTx.amount / detailTx.items : detailTx.amount, lineTotal: detailTx.amount }]).map((li, i) => (
+                      <tr key={i}>
+                        <td className="text-sm font-medium" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.4 }}>{li.name}</td>
+                        <td className="text-xs whitespace-nowrap" style={{ textAlign: 'right', verticalAlign: 'top' }}>{li.qty}</td>
+                        <td className="text-xs whitespace-nowrap" style={{ textAlign: 'right', verticalAlign: 'top' }}>{peso(li.price)}</td>
+                        <td className="text-xs font-semibold whitespace-nowrap" style={{ textAlign: 'right', verticalAlign: 'top' }}>{peso(li.lineTotal ?? li.qty * li.price)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
             <div className="flex flex-col gap-1 p-3 rounded-xl text-sm" style={{ background: 'var(--tint)' }}>
               <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Subtotal</span><span>{peso(detailTx.subtotal ?? (detailTx.amount / (1 + taxRateFor(orgs, detailTx.org) / 100)))}</span></div>
