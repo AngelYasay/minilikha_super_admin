@@ -468,6 +468,13 @@ async function loadCustomerLookup(centralClient) {
   return { byEmail, byName }
 }
 
+function isCancelledStatus(...values) {
+  return values.some(v => {
+    const s = String(v || '').trim().toLowerCase()
+    return s.includes('cancel') || s === 'failed' || s === 'void' || s === 'refunded'
+  })
+}
+
 async function upsertTransaction(centralClient, orgRow, tx, changedTables, existingRows = null, custLookup = null) {
   let resolvedCustId = null
   if (custLookup) {
@@ -577,6 +584,10 @@ async function upsertTransaction(centralClient, orgRow, tx, changedTables, exist
      )
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 12, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
      ON CONFLICT (invoice_no) DO UPDATE SET
+       status = EXCLUDED.status,
+       amount = EXCLUDED.amount,
+       subtotal = EXCLUDED.subtotal,
+       tax_amount = EXCLUDED.tax_amount,
        shipping_method = EXCLUDED.shipping_method,
        tracking_number = EXCLUDED.tracking_number,
        logistics_status = EXCLUDED.logistics_status,
@@ -834,7 +845,7 @@ async function pullBeadOrg(centralClient, orgClient, orgRow, cfg, changedTables)
       const items = orderItems.filter(i => String(i.order_id) === String(ord.id))
       const pay = String(ord.payment_status || '').toLowerCase()
       const os = String(ord.order_status || '').toLowerCase()
-      const status = (os === 'cancelled' || os === 'failed' || pay === 'failed') ? 'Cancelled'
+      const status = isCancelledStatus(ord.order_status, ord.payment_status) ? 'Cancelled'
         : (pay === 'paid' || ['delivered', 'completed', 'shipped'].includes(os)) ? 'Success' : 'Pending'
       const qty = items.reduce((s, i) => s + Number(i.quantity || 1), 0) || 1
       const summary = items.length > 1 ? `${items[0].product_name} (+${items.length - 1} more)` : (items[0]?.product_name || 'Order Items')
@@ -1099,7 +1110,7 @@ async function pullCrochetOrg(centralClient, orgClient, orgRow, cfg, changedTabl
       const lineItems = details.filter(i => String(i.transaction_id) === extId)
       const cust = custById.get(String(t.customer_id || ''))
       const rawStatus = String(t.order_status || t.status || '').toLowerCase()
-      const status = ['cancelled', 'failed'].includes(rawStatus)
+      const status = isCancelledStatus(t.order_status, t.status)
         ? 'Cancelled'
         : ['confirmed', 'completed', 'delivered', 'paid', 'success'].includes(rawStatus)
           ? 'Success'
@@ -1267,7 +1278,7 @@ async function pullClayOrg(centralClient, orgClient, orgRow, cfg, changedTables)
       seenTx.add(extId)
       const items = itemsByOrderId.get(extId) || []
       const rawStatus = String(ord.status || '').toLowerCase()
-      const status = (rawStatus === 'cancelled' || rawStatus === 'failed') ? 'Cancelled'
+      const status = isCancelledStatus(ord.status, ord.logistics_status, ord.payment_status) ? 'Cancelled'
         : (['delivered', 'completed', 'paid', 'success'].includes(rawStatus)) ? 'Success' : 'Pending'
       const qty = items.reduce((s, i) => s + Number(i.quantity || 1), 0) || 1
       const summary = items.length > 1 ? `${items[0].product_name} (+${items.length - 1} more)` : (items[0]?.product_name || 'Order Items')

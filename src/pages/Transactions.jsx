@@ -16,6 +16,9 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
   const [page, setPage] = useState(1)
   const [showModal, setShowModal] = useState(false)
   const [detailTx, setDetailTx] = useState(null)
+  const activeDetailTx = detailTx
+    ? (transactions.find(t => (detailTx.uuid && t.uuid === detailTx.uuid) || String(t.id) === String(detailTx.id)) || detailTx)
+    : null
   const [confirm, setConfirm] = useState(null)
   const PER_PAGE = 30
 
@@ -322,65 +325,65 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
 
       {confirm && <ConfirmModal msg={`Delete transaction "${confirm.id}"?`} onConfirm={() => handleDelete(confirm.id)} onCancel={() => setConfirm(null)} />}
 
-      {detailTx && <Portal>
+      {activeDetailTx && <Portal>
         <div className="modal-overlay" onClick={() => setDetailTx(null)}>
           <div className="card" style={{ width: 'min(600px, 94vw)', maxHeight: '90vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
             <div className="flex justify-between items-start gap-3 mb-4">
               <div className="min-w-0">
-                <div className="font-mono text-xs font-semibold" style={{ color: 'var(--primary)' }}>{detailTx.id}</div>
+                <div className="font-mono text-xs font-semibold" style={{ color: 'var(--primary)' }}>{activeDetailTx.id}</div>
                 <h2 className="font-bold text-lg">Transaction Details</h2>
               </div>
               <button onClick={() => setDetailTx(null)} style={{ fontSize: 20, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer', flexShrink: 0 }}>✕</button>
             </div>
             <div className="grid grid-cols-2 gap-3 p-3 rounded-xl mb-4" style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
-              <div><div className="text-xs" style={{ color: 'var(--text-muted)' }}>Customer</div><div className="text-sm font-semibold" style={{ overflowWrap: 'anywhere' }}>{detailTx.customer}</div></div>
-              <div><div className="text-xs" style={{ color: 'var(--text-muted)' }}>Organization</div><div className="mt-0.5"><OrgBadge name={detailTx.org} /></div></div>
-              <div><div className="text-xs" style={{ color: 'var(--text-muted)' }}>Date</div><div className="text-sm">{formatDate(detailTx.date, settings)}</div></div>
-              <div><div className="text-xs" style={{ color: 'var(--text-muted)' }}>Payment Method</div><div className="text-sm">{detailTx.payment || '—'}</div></div>
-              <div><div className="text-xs" style={{ color: 'var(--text-muted)' }}>Status</div><div className="mt-0.5"><StatusBadge s={detailTx.status} /></div></div>
-              <div><div className="text-xs" style={{ color: 'var(--text-muted)' }}>Total Qty</div><div className="text-sm font-semibold">{detailTx.items}</div></div>
+              <div><div className="text-xs" style={{ color: 'var(--text-muted)' }}>Customer</div><div className="text-sm font-semibold" style={{ overflowWrap: 'anywhere' }}>{activeDetailTx.customer}</div></div>
+              <div><div className="text-xs" style={{ color: 'var(--text-muted)' }}>Organization</div><div className="mt-0.5"><OrgBadge name={activeDetailTx.org} /></div></div>
+              <div><div className="text-xs" style={{ color: 'var(--text-muted)' }}>Date</div><div className="text-sm">{formatDate(activeDetailTx.date, settings)}</div></div>
+              <div><div className="text-xs" style={{ color: 'var(--text-muted)' }}>Payment Method</div><div className="text-sm">{activeDetailTx.payment || '—'}</div></div>
+              <div><div className="text-xs" style={{ color: 'var(--text-muted)' }}>Status</div><div className="mt-0.5"><StatusBadge s={activeDetailTx.status} /></div></div>
+              <div><div className="text-xs" style={{ color: 'var(--text-muted)' }}>Total Qty</div><div className="text-sm font-semibold">{activeDetailTx.items}</div></div>
             </div>
             <div className="mb-4">
               <div className="text-xs font-semibold mb-2" style={{ color: 'var(--text-muted)' }}>Logistics &amp; Fulfillment</div>
               <div className="grid grid-cols-2 gap-3 p-3 rounded-xl" style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
                 <div>
                   <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Courier / Shipping Method</div>
-                  <div className="text-sm font-medium">{detailTx.shippingMethod || '—'}</div>
+                  <div className="text-sm font-medium">{activeDetailTx.shippingMethod || '—'}</div>
                 </div>
                 <div>
                   <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Logistics Status</div>
                   <div className="mt-0.5">
-                    {detailTx.logisticsStatus ? (
-                      <span className="inline-block text-xs font-semibold px-2 py-0.5 rounded-full" style={logisticsBadgeStyle(detailTx.logisticsStatus)}>
-                        {detailTx.logisticsStatus}
+                    {activeDetailTx.logisticsStatus ? (
+                      <span className="inline-block text-xs font-semibold px-2 py-0.5 rounded-full" style={logisticsBadgeStyle(activeDetailTx.logisticsStatus)}>
+                        {activeDetailTx.logisticsStatus}
                       </span>
                     ) : <span className="text-sm">—</span>}
                   </div>
                 </div>
                 <div>
                   <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Tracking Number</div>
-                  <div className="text-sm font-mono font-medium" style={{ color: detailTx.trackingNumber ? 'var(--primary)' : 'inherit', overflowWrap: 'anywhere' }}>
-                    {detailTx.trackingNumber || '—'}
+                  <div className="text-sm font-mono font-medium" style={{ color: activeDetailTx.trackingNumber ? 'var(--primary)' : 'inherit', overflowWrap: 'anywhere' }}>
+                    {activeDetailTx.trackingNumber || '—'}
                   </div>
                 </div>
                 <div>
                   <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Shipping Fee</div>
-                  <div className="text-sm font-medium">{peso(detailTx.shippingFee || 0)}</div>
+                  <div className="text-sm font-medium">{peso(activeDetailTx.shippingFee || 0)}</div>
                 </div>
-                {detailTx.deliveryDate && (
+                {activeDetailTx.deliveryDate && (
                   <div className="col-span-2">
                     <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Delivery Date</div>
-                    <div className="text-sm">{formatDate(detailTx.deliveryDate, settings)}</div>
+                    <div className="text-sm">{formatDate(activeDetailTx.deliveryDate, settings)}</div>
                   </div>
                 )}
                 <div className="col-span-2">
                   <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Delivery Address</div>
-                  <div className="text-sm" style={{ overflowWrap: 'anywhere' }}>{detailTx.shippingAddress || '—'}</div>
+                  <div className="text-sm" style={{ overflowWrap: 'anywhere' }}>{activeDetailTx.shippingAddress || '—'}</div>
                 </div>
-                {detailTx.deliveryNotes && (
+                {activeDetailTx.deliveryNotes && (
                   <div className="col-span-2">
                     <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Delivery Notes</div>
-                    <div className="text-sm" style={{ overflowWrap: 'anywhere' }}>{detailTx.deliveryNotes}</div>
+                    <div className="text-sm" style={{ overflowWrap: 'anywhere' }}>{activeDetailTx.deliveryNotes}</div>
                   </div>
                 )}
               </div>
@@ -398,7 +401,7 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
                     </tr>
                   </thead>
                   <tbody>
-                    {(detailTx.lineItems?.length ? detailTx.lineItems : [{ name: detailTx.product, qty: detailTx.items, price: detailTx.items ? detailTx.amount / detailTx.items : detailTx.amount, lineTotal: detailTx.amount }]).map((li, i) => (
+                    {(activeDetailTx.lineItems?.length ? activeDetailTx.lineItems : [{ name: activeDetailTx.product, qty: activeDetailTx.items, price: activeDetailTx.items ? activeDetailTx.amount / activeDetailTx.items : activeDetailTx.amount, lineTotal: activeDetailTx.amount }]).map((li, i) => (
                       <tr key={i}>
                         <td className="text-sm font-medium" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.4 }}>{li.name}</td>
                         <td className="text-xs whitespace-nowrap" style={{ textAlign: 'right', verticalAlign: 'top' }}>{li.qty}</td>
@@ -411,15 +414,15 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
               </div>
             </div>
             <div className="flex flex-col gap-1 p-3 rounded-xl text-sm" style={{ background: 'var(--tint)' }}>
-              <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Subtotal</span><span>{peso(detailTx.subtotal ?? (detailTx.amount / (1 + taxRateFor(orgs, detailTx.org) / 100)))}</span></div>
-              <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Tax ({detailTx.taxRate ?? taxRateFor(orgs, detailTx.org)}%)</span><span>{peso(detailTx.taxAmount ?? (detailTx.amount - detailTx.amount / (1 + taxRateFor(orgs, detailTx.org) / 100)))}</span></div>
-              {Number(detailTx.shippingFee || 0) > 0 && (
-                <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Shipping Fee</span><span>{peso(detailTx.shippingFee)}</span></div>
+              <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Subtotal</span><span>{peso(activeDetailTx.subtotal ?? (activeDetailTx.amount / (1 + taxRateFor(orgs, activeDetailTx.org) / 100)))}</span></div>
+              <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Tax ({activeDetailTx.taxRate ?? taxRateFor(orgs, activeDetailTx.org)}%)</span><span>{peso(activeDetailTx.taxAmount ?? (activeDetailTx.amount - activeDetailTx.amount / (1 + taxRateFor(orgs, activeDetailTx.org) / 100)))}</span></div>
+              {Number(activeDetailTx.shippingFee || 0) > 0 && (
+                <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Shipping Fee</span><span>{peso(activeDetailTx.shippingFee)}</span></div>
               )}
-              {Number(detailTx.discountAmount || 0) > 0 && (
-                <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Discount</span><span style={{ color: '#15803d' }}>-{peso(detailTx.discountAmount)}</span></div>
+              {Number(activeDetailTx.discountAmount || 0) > 0 && (
+                <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Discount</span><span style={{ color: '#15803d' }}>-{peso(activeDetailTx.discountAmount)}</span></div>
               )}
-              <div className="flex justify-between font-bold text-base pt-1" style={{ borderTop: '1px solid var(--border)' }}><span>Grand Total</span><span style={{ color: 'var(--primary)' }}>{peso(detailTx.amount)}</span></div>
+              <div className="flex justify-between font-bold text-base pt-1" style={{ borderTop: '1px solid var(--border)' }}><span>Grand Total</span><span style={{ color: 'var(--primary)' }}>{peso(activeDetailTx.amount)}</span></div>
             </div>
             <div className="flex justify-end gap-2 mt-4">
               <button className="btn-ghost" onClick={() => setDetailTx(null)}>Close</button>
