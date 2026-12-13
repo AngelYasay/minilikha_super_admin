@@ -643,9 +643,13 @@ async function importLegacyOrgDataIfEmpty(existingCentralClient = null) {
       const { rows: clayItems } = await clay.query('SELECT * FROM public.order_items ORDER BY created_at ASC')
       for (const ord of clayOrders) {
         const items = clayItems.filter(i => String(i.order_id) === String(ord.order_id))
-        const rawStatus = String(ord.status || '').toLowerCase()
-        const status = (rawStatus === 'cancelled' || rawStatus === 'failed') ? 'Cancelled'
-          : (['delivered', 'completed', 'paid', 'success'].includes(rawStatus)) ? 'Success' : 'Pending'
+        const rawStatus = String(ord.status || '').trim().toLowerCase()
+        const rawLogistics = String(ord.logistics_status || '').trim().toLowerCase()
+        const status = (rawLogistics.includes('cancel') || rawStatus.includes('cancel') || rawStatus === 'failed' || rawLogistics === 'failed')
+          ? 'Cancelled'
+          : (['delivered', 'completed', 'picked up', 'received'].includes(rawLogistics) || ['delivered', 'completed', 'paid', 'success'].includes(rawStatus))
+            ? 'Success'
+            : 'Pending'
         const qty = items.reduce((s, i) => s + Number(i.quantity || 1), 0) || 1
         const summary = items.length > 1 ? `${items[0].product_name} (+${items.length - 1} more)` : (items[0]?.product_name || 'Order Items')
         const amount = Number(ord.total_amount || 0)

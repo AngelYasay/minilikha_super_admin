@@ -1277,9 +1277,14 @@ async function pullClayOrg(centralClient, orgClient, orgRow, cfg, changedTables)
       const extId = String(ord.order_id)
       seenTx.add(extId)
       const items = itemsByOrderId.get(extId) || []
-      const rawStatus = String(ord.status || '').toLowerCase()
-      const status = isCancelledStatus(ord.status, ord.logistics_status, ord.payment_status) ? 'Cancelled'
-        : (['delivered', 'completed', 'paid', 'success'].includes(rawStatus)) ? 'Success' : 'Pending'
+      const rawStatus = String(ord.status || '').trim().toLowerCase()
+      const rawLogistics = String(ord.logistics_status || '').trim().toLowerCase()
+      const status = isCancelledStatus(ord.logistics_status, ord.status, ord.payment_status)
+        ? 'Cancelled'
+        : (['delivered', 'completed', 'picked up', 'received'].includes(rawLogistics) ||
+           ['delivered', 'completed', 'paid', 'success'].includes(rawStatus))
+          ? 'Success'
+          : 'Pending'
       const qty = items.reduce((s, i) => s + Number(i.quantity || 1), 0) || 1
       const summary = items.length > 1 ? `${items[0].product_name} (+${items.length - 1} more)` : (items[0]?.product_name || 'Order Items')
       const amount = Number(ord.total_amount || 0)
@@ -1767,7 +1772,12 @@ export async function pushChangeToOrgDb({ tableName, action, row, oldRow = null 
         if (action === 'DELETE') {
           await orgClient.query('DELETE FROM public.orders WHERE order_id = $1::uuid', [extId])
         } else {
-          await orgClient.query('UPDATE public.orders SET status = $1, updated_at = NOW() WHERE order_id = $2::uuid', [row.status, extId])
+          const clayStatus = row.status === 'Success' ? 'Delivered' : row.status === 'Cancelled' ? 'Cancelled' : 'Pending'
+          const clayLogistics = row.status === 'Success' ? 'Delivered' : row.status === 'Cancelled' ? 'Cancelled' : 'Order Placed'
+          await orgClient.query(
+            'UPDATE public.orders SET status = $1, logistics_status = $2, updated_at = NOW() WHERE order_id = $3::uuid',
+            [clayStatus, clayLogistics, extId]
+          )
         }
       } else if (tableName === 'staff' && has.has('profiles') && extId) {
         markRecentPush(orgRow.id, 'staff', extId)
