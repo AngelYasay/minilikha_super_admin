@@ -70,7 +70,8 @@ app.use(cors({
     if (
       !origin ||
       allowedOrigins.has(origin.replace(/\/+$/, '')) ||
-      /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)
+      /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin) ||
+      (process.env.VERCEL && /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin))
     ) {
       cb(null, true)
     } else {
@@ -266,4 +267,8 @@ async function boot() {
   }
 }
 
-boot()
+if (!process.env.VERCEL) {
+  boot()
+}
+
+export default app
