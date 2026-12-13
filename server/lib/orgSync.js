@@ -468,6 +468,31 @@ async function loadCustomerLookup(centralClient) {
   return { byEmail, byName }
 }
 
+function normalizePaymentMethod(value) {
+  const s = String(value || '').trim().replace(/\s+/g, ' ')
+  if (!s) return 'Cash'
+  const lower = s.toLowerCase()
+  if (lower === 'bank transfer') return 'Bank Transfer'
+  if (lower === 'cash on delivery' || lower === 'cod') return 'Cash on Delivery'
+  if (lower === 'gcash') return 'GCash'
+  if (lower === 'maya') return 'Maya'
+  if (lower === 'credit/debit card') return 'Credit/Debit Card'
+  return s
+}
+
+function normalizeLogisticsStatus(value) {
+  const s = String(value || '').trim().replace(/\s+/g, ' ')
+  if (!s) return ''
+  const lower = s.toLowerCase()
+  if (lower === 'pending') return 'Pending'
+  if (lower === 'cancelled' || lower === 'canceled') return 'Cancelled'
+  if (lower === 'delivered') return 'Delivered'
+  if (lower === 'completed') return 'Completed'
+  if (lower === 'processing') return 'Processing'
+  if (lower === 'shipped') return 'Shipped'
+  return s
+}
+
 function isCancelledStatus(...values) {
   return values.some(v => {
     const s = String(v || '').trim().toLowerCase()
@@ -498,9 +523,10 @@ async function upsertTransaction(centralClient, orgRow, tx, changedTables, exist
         [orgRow.id, tx.externalSource, tx.externalId, tx.invoiceNo]
       )
 
+  const paymentMethod = normalizePaymentMethod(tx.paymentMethod)
   const shippingMethod = String(tx.shippingMethod || '').trim()
   const trackingNumber = String(tx.trackingNumber || '').trim()
-  const logisticsStatus = String(tx.logisticsStatus || '').trim()
+  const logisticsStatus = normalizeLogisticsStatus(tx.logisticsStatus)
   const shippingAddress = String(tx.shippingAddress || '').trim()
   const shippingFee = Math.round(Number(tx.shippingFee || 0) * 100) / 100
   const deliveryDate = tx.deliveryDate
@@ -519,6 +545,7 @@ async function upsertTransaction(centralClient, orgRow, tx, changedTables, exist
       dateOnly(cur.tx_date) === dateOnly(tx.txDate) &&
       cur.customer_name === tx.customerName &&
       cur.product_summary === tx.productSummary &&
+      cur.payment_method === paymentMethod &&
       cur.external_id === tx.externalId &&
       (!resolvedCustId || cur.customer_id === resolvedCustId) &&
       (cur.shipping_method || '') === shippingMethod &&
@@ -545,7 +572,7 @@ async function upsertTransaction(centralClient, orgRow, tx, changedTables, exist
       [
         tx.invoiceNo, tx.status, tx.amount, tx.subtotal, tx.taxAmount, tx.txDate,
         resolvedCustId, tx.customerName,
-        tx.productSummary, tx.itemsCount, tx.paymentMethod,
+        tx.productSummary, tx.itemsCount, paymentMethod,
         shippingMethod, trackingNumber, logisticsStatus,
         shippingAddress, shippingFee, deliveryDate,
         deliveryNotes, discountAmount,
@@ -602,7 +629,7 @@ async function upsertTransaction(centralClient, orgRow, tx, changedTables, exist
     [
       tx.invoiceNo, orgRow.id, orgRow.name, resolvedCustId, tx.customerName,
       tx.productSummary, orgRow.name, tx.txDate, tx.itemsCount, tx.subtotal, tx.taxAmount,
-      tx.amount, tx.paymentMethod, tx.status,
+      tx.amount, paymentMethod, tx.status,
       shippingMethod, trackingNumber, logisticsStatus, shippingAddress, shippingFee,
       deliveryDate, deliveryNotes, discountAmount,
       tx.externalSource, tx.externalId, `${tx.externalSource}-sync`,

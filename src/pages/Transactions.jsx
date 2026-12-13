@@ -65,9 +65,35 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
     return { background: '#fef3c7', color: '#b45309' }
   }
 
-  const paymentOptions = [...new Set(transactions.map(tx => String(tx.payment || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
-  const courierOptions = [...new Set(transactions.map(tx => String(tx.shippingMethod || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
-  const logisticsOptions = [...new Set(transactions.map(tx => String(tx.logisticsStatus || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  const normalizeLabel = (val) => {
+    const s = String(val || '').trim().replace(/\s+/g, ' ')
+    if (!s) return ''
+    const lower = s.toLowerCase()
+    if (lower === 'bank transfer') return 'Bank Transfer'
+    if (lower === 'cash on delivery' || lower === 'cod') return 'Cash on Delivery'
+    if (lower === 'gcash') return 'GCash'
+    if (lower === 'maya') return 'Maya'
+    if (lower === 'credit/debit card') return 'Credit/Debit Card'
+    if (lower === 'store pickup') return 'Store Pickup'
+    if (lower === 'pending') return 'Pending'
+    if (lower === 'cancelled' || lower === 'canceled') return 'Cancelled'
+    return s
+  }
+
+  const uniqueOptions = (items) => {
+    const map = new Map()
+    for (const raw of items) {
+      const label = normalizeLabel(raw)
+      if (!label) continue
+      const key = label.toLowerCase()
+      if (!map.has(key)) map.set(key, label)
+    }
+    return [...map.values()].sort((a, b) => a.localeCompare(b))
+  }
+
+  const paymentOptions = uniqueOptions(transactions.map(tx => tx.payment))
+  const courierOptions = uniqueOptions(transactions.map(tx => tx.shippingMethod))
+  const logisticsOptions = uniqueOptions(transactions.map(tx => tx.logisticsStatus))
 
   const txTimestamp = (tx) => {
     const d = Date.parse(String(tx.date || '').slice(0, 10))
@@ -101,9 +127,9 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
     return (
       (filterOrg === 'All' || tx.org === filterOrg) &&
       (filterStatus === 'All' || tx.status === filterStatus) &&
-      (filterPayment === 'All' || String(tx.payment || '').trim() === filterPayment) &&
-      (filterCourier === 'All' || String(tx.shippingMethod || '').trim() === filterCourier) &&
-      (filterLogistics === 'All' || String(tx.logisticsStatus || '').trim() === filterLogistics) &&
+      (filterPayment === 'All' || normalizeLabel(tx.payment).toLowerCase() === filterPayment.toLowerCase()) &&
+      (filterCourier === 'All' || normalizeLabel(tx.shippingMethod).toLowerCase() === filterCourier.toLowerCase()) &&
+      (filterLogistics === 'All' || normalizeLabel(tx.logisticsStatus).toLowerCase() === filterLogistics.toLowerCase()) &&
       (!dateFrom || (txDateKey && txDateKey >= dateFrom)) &&
       (!dateTo || (txDateKey && txDateKey <= dateTo)) &&
       [tx.customer, tx.id, tx.product, tx.division, tx.payment, tx.shippingMethod, tx.trackingNumber, tx.logisticsStatus].join(' ').toLowerCase().includes(search.toLowerCase())
