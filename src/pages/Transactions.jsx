@@ -104,8 +104,10 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
   const sortedTransactions = [...transactions].sort((a, b) => {
     const [ad, ac] = txTimestamp(a)
     const [bd, bc] = txTimestamp(b)
-    const diff = ad !== bd ? ad - bd : ac - bc
-    return sortOrder === 'oldest' ? diff : -diff
+    if (sortOrder === 'oldest') {
+      return ad !== bd ? ad - bd : ac - bc
+    }
+    return ac !== bc ? bc - ac : bd - ad
   })
 
   const hasActiveFilters = filterOrg !== 'All' || filterStatus !== 'All' || filterPayment !== 'All' || filterCourier !== 'All' || filterLogistics !== 'All' || Boolean(dateFrom) || Boolean(dateTo) || Boolean(search.trim())
