@@ -12,7 +12,7 @@ const SHORT_LABELS = { dashboard: 'Home', organizations: 'Orgs', products: 'Prod
 // Settings stays in the desktop sidebar; on mobile it lives in the profile menu
 const MOBILE_ITEMS = SIDEBAR_ITEMS.filter(item => item.key !== 'settings')
 
-export default function Layout({ page, setPage, children, toast, setToast, notifications, setNotifications, onMarkNotificationRead, onMarkAllRead, onDeleteNotification, openNotification, data, openOrg, onSelectSearchResult, onRefresh, refreshing = false, avatar, account }) {
+export default function Layout({ page, setPage, children, toast, setToast, notifications, setNotifications, onMarkNotificationRead, onMarkAllRead, onDeleteNotification, openNotification, data, openOrg, onSelectSearchResult, avatar, account }) {
   const [search, setSearch] = useState('')
   const [showBell, setShowBell] = useState(false)
   const [showUser, setShowUser] = useState(false)
@@ -36,42 +36,6 @@ export default function Layout({ page, setPage, children, toast, setToast, notif
 
         {/* Search */}
         <SearchBox search={search} setSearch={setSearch} data={data} setPage={setPage} openOrg={openOrg} onSelectResult={onSelectSearchResult} />
-
-        {/* Refresh / Sync */}
-        {onRefresh && (
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={refreshing}
-            title={refreshing ? 'Syncing latest data...' : 'Refresh & sync data'}
-            aria-label="Refresh and sync data"
-            className="flex items-center justify-center rounded-full flex-shrink-0 transition-colors"
-            style={{
-              width: 34,
-              height: 34,
-              background: 'var(--bg)',
-              border: '1px solid var(--border)',
-              color: 'var(--text-muted)',
-              cursor: refreshing ? 'wait' : 'pointer',
-              opacity: refreshing ? 0.7 : 1,
-            }}
-          >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.1"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className={refreshing ? 'animate-spin' : ''}
-            >
-              <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
-              <path d="M21 3v5h-5" />
-            </svg>
-          </button>
-        )}
 
         <NotificationBell showBell={showBell} setShowBell={setShowBell} setShowUser={setShowUser} notifications={notifications}
           setNotifications={setNotifications} onMarkNotificationRead={onMarkNotificationRead} onDeleteNotification={onDeleteNotification} unreadCount={unreadCount} clearAll={clearAll} setPage={setPage} openNotification={openNotification} />

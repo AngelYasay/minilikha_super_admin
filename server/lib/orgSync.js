@@ -12,7 +12,7 @@ import {
 import { broadcastChange } from './realtime.js'
 import { getSyncCentralPool } from './centralDb.js'
 
-const SYNC_INTERVAL_MS = 30000
+const SYNC_INTERVAL_MS = 15000
 let syncTimer = null
 const activeOrgSyncs = new Map()
 const queuedOrgSyncs = new Map()

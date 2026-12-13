@@ -68,7 +68,6 @@ function useDelayedFlag(active, delay = 200) {
 export default function App() {
   const [booting, setBooting] = useState(() => Boolean(getAuthToken()))
   const [loadingData, setLoadingData] = useState(false)
-  const [refreshing, setRefreshing] = useState(false)
   const [authed, setAuthed] = useState(false)
   const [page, setPage] = useState('dashboard')
   const [toast, setToast] = useState(null)
@@ -333,7 +332,13 @@ export default function App() {
     window.addEventListener('focus', refreshOnResume)
     window.addEventListener('online', refreshOnResume)
     document.addEventListener('visibilitychange', refreshOnResume)
+    const autoPoll = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadAllDataRef.current(false, { silent: true, includeSecondary: true })
+      }
+    }, 20000)
     return () => {
+      clearInterval(autoPoll)
       window.removeEventListener('focus', refreshOnResume)
       window.removeEventListener('online', refreshOnResume)
       document.removeEventListener('visibilitychange', refreshOnResume)
@@ -341,16 +346,12 @@ export default function App() {
   }, [authed])
 
   const handleSyncNow = async () => {
-    if (refreshing) return
-    setRefreshing(true)
     try {
       await syncApi.syncNow()
       await loadAllData(false, { silent: true, includeSecondary: true })
       showToast({ msg: 'Synced latest data from all organizations.', type: 'success' })
     } catch (err) {
       showToast({ msg: err.message || 'Sync failed.', type: 'error' })
-    } finally {
-      setRefreshing(false)
     }
   }
 
@@ -840,7 +841,7 @@ export default function App() {
   }
 
   return (
-    <Layout account={account} avatar={avatar} page={page} setPage={handleNav} openOrg={openOrg} onSelectSearchResult={openSearchResult} onRefresh={handleSyncNow} refreshing={refreshing} data={{ orgs, products, customers, transactions, inventory, materials, staff }} toast={toast} setToast={setToast} notifications={notifications} setNotifications={setNotifications} onMarkNotificationRead={handleMarkNotificationRead} onMarkAllRead={handleMarkAllRead} onDeleteNotification={handleDeleteNotification} openNotification={openNotification}>
+    <Layout account={account} avatar={avatar} page={page} setPage={handleNav} openOrg={openOrg} onSelectSearchResult={openSearchResult} data={{ orgs, products, customers, transactions, inventory, materials, staff }} toast={toast} setToast={setToast} notifications={notifications} setNotifications={setNotifications} onMarkNotificationRead={handleMarkNotificationRead} onMarkAllRead={handleMarkAllRead} onDeleteNotification={handleDeleteNotification} openNotification={openNotification}>
       <Suspense fallback={<PageSkeleton page={page} />}>{renderPage()}</Suspense>
     </Layout>
   )
