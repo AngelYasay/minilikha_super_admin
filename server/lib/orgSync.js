@@ -911,6 +911,13 @@ async function pullBeadOrg(centralClient, orgClient, orgRow, cfg, changedTables)
   if (has.has('orders')) {
     const { rows: orders } = await orgClient.query('SELECT * FROM public.orders ORDER BY id ASC')
     const { rows: orderItems } = has.has('order_items') ? await orgClient.query('SELECT * FROM public.order_items ORDER BY id ASC') : { rows: [] }
+    const beadTxStatusByInv = new Map()
+    if (has.has('transactions')) {
+      const { rows: beadTxs } = await orgClient.query('SELECT invoice_no, status FROM public.transactions')
+      for (const bt of beadTxs) {
+        if (bt.invoice_no) beadTxStatusByInv.set(String(bt.invoice_no), String(bt.status || ''))
+      }
+    }
     const custLookup = await loadCustomerLookup(centralClient)
     const { rows: centralBeadTxRows } = await centralClient.query(
       'SELECT * FROM public.transactions WHERE org_id = $1 AND external_source = $2',
@@ -928,7 +935,8 @@ async function pullBeadOrg(centralClient, orgClient, orgRow, cfg, changedTables)
       const items = orderItems.filter(i => String(i.order_id) === String(ord.id))
       const pay = String(ord.payment_status || '').toLowerCase()
       const os = String(ord.order_status || '').toLowerCase()
-      const status = isCancelledStatus(ord.order_status, ord.payment_status) ? 'Cancelled'
+      const beadTxStatus = beadTxStatusByInv.get(String(ord.order_number || '')) || ''
+      const status = isCancelledStatus(ord.order_status, ord.payment_status, beadTxStatus) ? 'Cancelled'
         : (pay === 'paid' || ['delivered', 'completed', 'shipped'].includes(os)) ? 'Success' : 'Pending'
       const qty = items.reduce((s, i) => s + Number(i.quantity || 1), 0) || 1
       const summary = items.length > 1 ? `${items[0].product_name} (+${items.length - 1} more)` : (items[0]?.product_name || 'Order Items')
