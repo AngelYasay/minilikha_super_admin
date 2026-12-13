@@ -68,6 +68,7 @@ function useDelayedFlag(active, delay = 200) {
 export default function App() {
   const [booting, setBooting] = useState(() => Boolean(getAuthToken()))
   const [loadingData, setLoadingData] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const [authed, setAuthed] = useState(false)
   const [page, setPage] = useState('dashboard')
   const [toast, setToast] = useState(null)
@@ -249,8 +250,6 @@ export default function App() {
     const flushSync = async () => {
       const tables = new Set(pendingTablesRef.current)
       pendingTablesRef.current.clear()
-      const notice = pendingNoticeRef.current
-      pendingNoticeRef.current = null
       if (tables.has('*')) {
         await loadAllDataRef.current(false, { silent: true })
         return
@@ -278,9 +277,6 @@ export default function App() {
           tasks.push(activityLogsApi.list().then(r => setActivityLogs(r.activityLogs || [])))
         }
         await Promise.all(tasks)
-        if (notice?.updatedBy) {
-          showToast({ msg: `Updated by ${notice.updatedBy}`, type: 'info' })
-        }
       } catch {}
     }
 
@@ -311,18 +307,6 @@ export default function App() {
           }
         }
         pendingTablesRef.current.add(msg.table)
-
-        // Show conflict / remote-update toast ("Updated by <name>") when edited by another user/org
-        if (msg.eventType === 'UPDATE' && msg.updatedBy) {
-          const meName = [accountRef.current?.firstName, accountRef.current?.lastName].filter(Boolean).join(' ').toLowerCase()
-          const meEmail = String(accountRef.current?.email || '').toLowerCase()
-          const actorLower = String(msg.updatedBy).toLowerCase()
-          const isRecentSelf = recentLocalWriteRef.current.key === `${msg.table}:${msg.recordId || ''}` && (Date.now() - recentLocalWriteRef.current.ts) < 2500
-          const isSameUser = (meName && actorLower === meName) || (meEmail && actorLower === meEmail)
-          if (!isRecentSelf && !isSameUser && msg.updatedBy !== 'system') {
-            pendingNoticeRef.current = { updatedBy: msg.updatedBy }
-          }
-        }
 
         clearTimeout(syncTimerRef.current)
         syncTimerRef.current = setTimeout(flushSync, 150)
@@ -357,12 +341,16 @@ export default function App() {
   }, [authed])
 
   const handleSyncNow = async () => {
+    if (refreshing) return
+    setRefreshing(true)
     try {
       await syncApi.syncNow()
       await loadAllData(false, { silent: true, includeSecondary: true })
       showToast({ msg: 'Synced latest data from all organizations.', type: 'success' })
     } catch (err) {
       showToast({ msg: err.message || 'Sync failed.', type: 'error' })
+    } finally {
+      setRefreshing(false)
     }
   }
 
@@ -852,7 +840,7 @@ export default function App() {
   }
 
   return (
-    <Layout account={account} avatar={avatar} page={page} setPage={handleNav} openOrg={openOrg} onSelectSearchResult={openSearchResult} data={{ orgs, products, customers, transactions, inventory, materials, staff }} toast={toast} setToast={setToast} notifications={notifications} setNotifications={setNotifications} onMarkNotificationRead={handleMarkNotificationRead} onMarkAllRead={handleMarkAllRead} onDeleteNotification={handleDeleteNotification} openNotification={openNotification}>
+    <Layout account={account} avatar={avatar} page={page} setPage={handleNav} openOrg={openOrg} onSelectSearchResult={openSearchResult} onRefresh={handleSyncNow} refreshing={refreshing} data={{ orgs, products, customers, transactions, inventory, materials, staff }} toast={toast} setToast={setToast} notifications={notifications} setNotifications={setNotifications} onMarkNotificationRead={handleMarkNotificationRead} onMarkAllRead={handleMarkAllRead} onDeleteNotification={handleDeleteNotification} openNotification={openNotification}>
       <Suspense fallback={<PageSkeleton page={page} />}>{renderPage()}</Suspense>
     </Layout>
   )
