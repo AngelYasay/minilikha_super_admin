@@ -7,7 +7,8 @@ let channel = null
 const orgChannels = new Map()
 let orgRealtimeCallback = null
 let centralRealtimeCallback = null
-let reconnectTimer = null
+let centralReconnectTimer = null
+const orgReconnectTimers = new Map()
 
 export function setOrgRealtimeHandler(fn) {
   orgRealtimeCallback = fn
@@ -65,89 +66,119 @@ export function broadcastChange(table, eventType = 'CHANGE', meta = {}) {
   }
 }
 
-function scheduleReconnect() {
-  if (reconnectTimer) return
-  reconnectTimer = setTimeout(() => {
-    reconnectTimer = null
-    restartSupabaseRealtime()
+function scheduleCentralReconnect() {
+  if (centralReconnectTimer) return
+  centralReconnectTimer = setTimeout(async () => {
+    centralReconnectTimer = null
+    const sb = getSupabase()
+    if (channel && sb) {
+      try { await sb.removeChannel(channel) } catch {}
+    }
+    channel = null
+    subscribeCentralChannel()
   }, 4000)
 }
 
-export function startSupabaseRealtime() {
+function scheduleOrgReconnect(dbKey) {
+  if (orgReconnectTimers.has(dbKey)) return
+  const timer = setTimeout(async () => {
+    orgReconnectTimers.delete(dbKey)
+    const existing = orgChannels.get(dbKey)
+    if (existing) {
+      try { await existing.client.removeChannel(existing.ch) } catch {}
+      orgChannels.delete(dbKey)
+    }
+    const cfg = getAllOrgConfigs().find(c => c.dbKey === dbKey)
+    if (cfg?.client) subscribeOrgChannel(cfg)
+  }, 4000)
+  orgReconnectTimers.set(dbKey, timer)
+}
+
+function subscribeCentralChannel() {
   const sb = getSupabase()
-  if (sb && !channel) {
-    channel = sb
-      .channel(`minilikha-db-sync-${Date.now()}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public' },
-        (payload) => {
-          if (!payload?.table) return
-          const row = payload.new && Object.keys(payload.new).length > 0 ? payload.new : (payload.old || {})
-          const orgId = row.org_id || (payload.table === 'organizations' ? row.id : null)
-          const orgIds = Array.isArray(row.org_ids) ? row.org_ids : (orgId ? [orgId] : [])
-          broadcastChange(payload.table, payload.eventType || 'CHANGE', {
-            recordId: row.id || null,
+  if (!sb || channel) return
+  channel = sb
+    .channel(`minilikha-db-sync-${Date.now()}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public' },
+      (payload) => {
+        if (!payload?.table) return
+        const row = payload.new && Object.keys(payload.new).length > 0 ? payload.new : (payload.old || {})
+        const orgId = row.org_id || (payload.table === 'organizations' ? row.id : null)
+        const orgIds = Array.isArray(row.org_ids) ? row.org_ids : (orgId ? [orgId] : [])
+        broadcastChange(payload.table, payload.eventType || 'CHANGE', {
+          recordId: row.id || null,
+          orgId: orgId || null,
+          orgIds,
+          updatedBy: row.updated_by || null,
+        })
+        if (['products', 'inventory_items', 'raw_materials', 'transactions', 'staff'].includes(payload.table)) {
+          broadcastChange('notifications', 'INSERT', {
             orgId: orgId || null,
-            orgIds,
             updatedBy: row.updated_by || null,
           })
-          if (['products', 'inventory_items', 'raw_materials', 'transactions', 'staff'].includes(payload.table)) {
-            broadcastChange('notifications', 'INSERT', {
-              orgId: orgId || null,
-              updatedBy: row.updated_by || null,
-            })
-          }
-          if (payload.table === 'notifications' && payload.eventType === 'INSERT' && payload.new) {
-            sendNotificationEmailIfEnabled(payload.new).catch(err => console.warn('[realtime mailer]', err.message))
-          }
-          if (centralRealtimeCallback) {
-            Promise.resolve(centralRealtimeCallback(payload)).catch(err => {
-              console.error(`[central realtime ${payload.table}] ${err.message}`)
-            })
-          }
         }
-      )
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          console.log('[realtime] Subscribed to Supabase postgres_changes for MiniLikha_SuperAdmin public schema')
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          console.warn(`[realtime] Central channel status ${status} — scheduling reconnect`)
-          scheduleReconnect()
+        if (payload.table === 'notifications' && payload.eventType === 'INSERT' && payload.new) {
+          sendNotificationEmailIfEnabled(payload.new).catch(err => console.warn('[realtime mailer]', err.message))
         }
-      })
-  }
+        if (centralRealtimeCallback) {
+          Promise.resolve(centralRealtimeCallback(payload)).catch(err => {
+            console.error(`[central realtime ${payload.table}] ${err.message}`)
+          })
+        }
+      }
+    )
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        console.log('[realtime] Subscribed to Supabase postgres_changes for MiniLikha_SuperAdmin public schema')
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        console.warn(`[realtime] Central channel status ${status} — scheduling reconnect`)
+        scheduleCentralReconnect()
+      }
+    })
+}
 
+function subscribeOrgChannel(cfg) {
+  if (!cfg?.client || orgChannels.has(cfg.dbKey)) return
+  const ch = cfg.client
+    .channel(`minilikha-org-sync-${cfg.dbKey}-${Date.now()}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public' },
+      (payload) => {
+        if (orgRealtimeCallback && payload?.table) {
+          console.log(`[realtime org:${cfg.dbKey}] ${payload.eventType || 'CHANGE'} ${payload.table}`)
+          orgRealtimeCallback(cfg.dbKey, payload)
+        }
+      }
+    )
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        console.log(`[realtime] Subscribed to Supabase postgres_changes for org DB: ${cfg.orgName}`)
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        console.warn(`[realtime] Org channel (${cfg.orgName}) status ${status} — scheduling reconnect`)
+        scheduleOrgReconnect(cfg.dbKey)
+      }
+    })
+  orgChannels.set(cfg.dbKey, { client: cfg.client, ch })
+}
+
+export function startSupabaseRealtime() {
+  subscribeCentralChannel()
   for (const cfg of getAllOrgConfigs()) {
-    if (!cfg.client || orgChannels.has(cfg.dbKey)) continue
-    const ch = cfg.client
-      .channel(`minilikha-org-sync-${cfg.dbKey}-${Date.now()}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public' },
-        (payload) => {
-          if (orgRealtimeCallback && payload?.table) {
-            orgRealtimeCallback(cfg.dbKey, payload)
-          }
-        }
-      )
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          console.log(`[realtime] Subscribed to Supabase postgres_changes for org DB: ${cfg.orgName}`)
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          console.warn(`[realtime] Org channel (${cfg.orgName}) status ${status} — scheduling reconnect`)
-          scheduleReconnect()
-        }
-      })
-    orgChannels.set(cfg.dbKey, { client: cfg.client, ch })
+    subscribeOrgChannel(cfg)
   }
 }
 
 export async function restartSupabaseRealtime() {
-  if (reconnectTimer) {
-    clearTimeout(reconnectTimer)
-    reconnectTimer = null
+  if (centralReconnectTimer) {
+    clearTimeout(centralReconnectTimer)
+    centralReconnectTimer = null
   }
+  for (const timer of orgReconnectTimers.values()) clearTimeout(timer)
+  orgReconnectTimers.clear()
+
   const sb = getSupabase()
   if (channel && sb) {
     try { await sb.removeChannel(channel) } catch {}

@@ -242,7 +242,6 @@ async function boot() {
       }
       scheduleOrgPull(dbKey, 'realtime')
     })
-    startSupabaseRealtime()
     startBackgroundOrgSyncJob()
     startPersonSyncScheduler()
     startMaintenanceScheduler()
@@ -250,14 +249,18 @@ async function boot() {
       startCodeAndDbAutoSync()
     }
     Promise.all([ensureOrgRealtimePublications(), ensurePersonRealtimePublications()])
-      .then(async () => {
-        const [catalogResults, peopleResults] = await Promise.all([
+      .catch(err => console.warn('[realtime publications setup]', err.message))
+      .finally(() => {
+        startSupabaseRealtime()
+        Promise.all([
           syncAllOrganizations({ triggerType: 'startup' }),
           syncAllPeople({ triggerType: 'startup' }),
         ])
-        console.log(`[startup sync] organization data: ${catalogResults.length} source(s); people: ${peopleResults.length} source(s)`)
+          .then(([catalogResults, peopleResults]) => {
+            console.log(`[startup sync] organization data: ${catalogResults.length} source(s); people: ${peopleResults.length} source(s)`)
+          })
+          .catch(err => console.error('[initial organization sync]', err.message))
       })
-      .catch(err => console.error('[initial organization sync]', err.message))
   } catch (err) {
     console.error('[startup check error]', err.message)
   }

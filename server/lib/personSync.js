@@ -1,7 +1,7 @@
 import pg from 'pg'
 import { PERSON_SYNC_CONFIG } from '../config/personSync.js'
 import { broadcastChange } from './realtime.js'
-import { getAllOrgConfigs } from './supabase.js'
+import { getAllOrgConfigs, mirrorOrgImageToStorage } from './supabase.js'
 import { getSyncCentralPool } from './centralDb.js'
 
 const RECONCILIATION_INTERVAL_MS = 60 * 1000
@@ -345,7 +345,14 @@ async function notifyNewPerson(client, orgRow, person, recordId) {
 }
 
 async function upsertPerson(centralPool, orgRow, dbKey, tableName, person, triggerType, preloadedMatch = null, fieldMap = null) {
-  const values = personValues(dbKey, orgRow, person)
+  let resolvedPerson = person
+  if (person.entity === 'staff' && person.photo && (/^https?:\/\//i.test(person.photo) || person.photo.startsWith('data:image/'))) {
+    const mirroredPhoto = await mirrorOrgImageToStorage(person.photo, 'staff', dbKey)
+    if (mirroredPhoto && mirroredPhoto !== person.photo) {
+      resolvedPerson = { ...person, photo: mirroredPhoto }
+    }
+  }
+  const values = personValues(dbKey, orgRow, resolvedPerson)
   if (preloadedMatch && isPersonUnchanged(preloadedMatch, values, person.entity, fieldMap)) {
     return { recordId: preloadedMatch.id, inserted: false, updated: false }
   }

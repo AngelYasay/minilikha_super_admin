@@ -194,8 +194,17 @@ export async function uploadDataUrlIfNeeded(value, folder) {
 }
 
 const mirrorCache = new Map()
+const MIRROR_CACHE_TTL_MS = 5 * 60 * 1000
 
-export async function mirrorOrgImageToStorage(rawUrl, folder = 'products', dbKey = '') {
+function normalizeImageExt(rawExt, mimeType = '') {
+  const fromMime = String(mimeType || '').split('/')[1] || ''
+  let ext = String(rawExt || fromMime || 'png').split('+')[0].replace(/[^a-z0-9]/gi, '').toLowerCase()
+  if (ext === 'jpeg') ext = 'jpg'
+  if (!ext || ext.length > 5) ext = 'png'
+  return ext
+}
+
+export async function mirrorOrgImageToStorage(rawUrl, folder = 'products', dbKey = '', { versionHint = '' } = {}) {
   const val = String(rawUrl || '').trim()
   if (!val) return ''
   const client = getSupabase()
@@ -213,8 +222,9 @@ export async function mirrorOrgImageToStorage(rawUrl, folder = 'products', dbKey
     if (!buffer.length || buffer.length > 5 * 1024 * 1024) return ''
     const hash = createHash('sha256').update(buffer).digest('hex').slice(0, 16)
     const dataCacheKey = `${folder}::${dbKey || 'sync'}::data::${hash}`
-    if (mirrorCache.has(dataCacheKey)) return mirrorCache.get(dataCacheKey)
-    const ext = (mimeType.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '').toLowerCase()
+    const cachedData = mirrorCache.get(dataCacheKey)
+    if (cachedData && cachedData.expiresAt > Date.now()) return cachedData.url
+    const ext = normalizeImageExt('', mimeType)
     const objectPath = `${folder}/org-${dbKey || 'sync'}-${hash}.${ext}`
     const { error: upErr } = await client.storage.from(STORAGE_BUCKET).upload(objectPath, buffer, {
       contentType: mimeType,
@@ -223,7 +233,7 @@ export async function mirrorOrgImageToStorage(rawUrl, folder = 'products', dbKey
     if (upErr) return ''
     const { data } = client.storage.from(STORAGE_BUCKET).getPublicUrl(objectPath)
     const publicUrl = data?.publicUrl || ''
-    if (publicUrl) mirrorCache.set(dataCacheKey, publicUrl)
+    if (publicUrl) mirrorCache.set(dataCacheKey, { url: publicUrl, expiresAt: Date.now() + MIRROR_CACHE_TTL_MS })
     return publicUrl
   }
 
@@ -237,8 +247,10 @@ export async function mirrorOrgImageToStorage(rawUrl, folder = 'products', dbKey
     }
   }
 
-  const cacheKey = `${folder}::${targetUrl}`
-  if (mirrorCache.has(cacheKey)) return mirrorCache.get(cacheKey)
+  const versionKey = versionHint ? String(versionHint) : ''
+  const cacheKey = `${folder}::${targetUrl}::${versionKey}`
+  const cached = mirrorCache.get(cacheKey)
+  if (cached && cached.expiresAt > Date.now()) return cached.url
 
   try {
     let buffer = null
@@ -268,9 +280,10 @@ export async function mirrorOrgImageToStorage(rawUrl, folder = 'products', dbKey
     if (!buffer || buffer.length === 0 || buffer.length > 5 * 1024 * 1024) return val
     if (!contentType || !contentType.startsWith('image/')) contentType = 'image/png'
 
-    const hash = createHash('sha256').update(targetUrl).digest('hex').slice(0, 16)
+    // Content-based hash so overwriting an image at the same source URL produces a new mirrored URL & busts cache
+    const hash = createHash('sha256').update(buffer).digest('hex').slice(0, 16)
     const extMatch = targetUrl.split('?')[0].match(/\.([a-z0-9]{2,5})$/i)
-    const ext = (extMatch?.[1] || contentType.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '').toLowerCase()
+    const ext = normalizeImageExt(extMatch?.[1], contentType)
     const objectPath = `${folder}/org-${dbKey || 'sync'}-${hash}.${ext}`
 
     const { error: upErr } = await client.storage.from(STORAGE_BUCKET).upload(objectPath, buffer, {
@@ -281,7 +294,7 @@ export async function mirrorOrgImageToStorage(rawUrl, folder = 'products', dbKey
 
     const { data } = client.storage.from(STORAGE_BUCKET).getPublicUrl(objectPath)
     const publicUrl = data?.publicUrl || val
-    mirrorCache.set(cacheKey, publicUrl)
+    mirrorCache.set(cacheKey, { url: publicUrl, expiresAt: Date.now() + MIRROR_CACHE_TTL_MS })
     return publicUrl
   } catch {
     return val

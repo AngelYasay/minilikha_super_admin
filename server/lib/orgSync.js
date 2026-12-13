@@ -15,6 +15,7 @@ import { getSyncCentralPool } from './centralDb.js'
 const SYNC_INTERVAL_MS = 30000
 let syncTimer = null
 const activeOrgSyncs = new Map()
+const queuedOrgSyncs = new Map()
 const realtimeDebounce = new Map()
 const pgPools = new Map()
 const recentPushSuppress = new Map()
@@ -113,6 +114,7 @@ export async function ensureOrgRealtimePublications() {
         "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
       )
       for (const { table_name } of tbls) {
+        await client.query(`ALTER TABLE public."${table_name.replace(/"/g, '""')}" REPLICA IDENTITY FULL;`).catch(() => {})
         await client.query(`
           DO $$
           BEGIN
@@ -742,7 +744,7 @@ async function pullBeadOrg(centralClient, orgClient, orgRow, cfg, changedTables)
       seen.add(extId)
       const stock = Number(p.stock ?? 0)
       const minStock = Number(p.min_stock ?? p.reorder_level ?? orgRow.threshold ?? 10)
-      const image = await mirrorOrgImageToStorage(p.image || '', 'products', 'bead')
+      const image = await mirrorOrgImageToStorage(p.image || '', 'products', 'bead', { versionHint: p.updated_at || '' })
       const prodCat = String(p.category || '').trim()
       if (prodCat) {
         activeCatNames.add(prodCat.toLowerCase())
@@ -802,7 +804,7 @@ async function pullBeadOrg(centralClient, orgClient, orgRow, cfg, changedTables)
       seen.add(extId)
       const stock = Number(r.stock ?? 0)
       const reorder = Number(r.reorder ?? 10)
-      const image = await mirrorOrgImageToStorage(r.image || '', 'materials', 'bead')
+      const image = await mirrorOrgImageToStorage(r.image || '', 'materials', 'bead', { versionHint: r.updated_at || '' })
       count += await upsertInventoryOrMaterial(centralClient, 'raw_materials', orgRow, {
         externalSource: 'bead',
         externalId: extId,
@@ -915,7 +917,7 @@ async function pullCrochetOrg(centralClient, orgClient, orgRow, cfg, changedTabl
         ? fgStockByProdId.get(String(r.product_id))
         : vars.reduce((s, v) => s + (Number(v.quantity) || 0), 0)
       const minStock = Number(r.lowstock_thereshold || orgRow.threshold || 10)
-      const image = await mirrorOrgImageToStorage(r.product_image || '', 'products', 'crochet')
+      const image = await mirrorOrgImageToStorage(r.product_image || '', 'products', 'crochet', { versionHint: r.updated_at || '' })
       const prodCat = String(r.product_category || '').trim()
       if (prodCat) {
         activeCatNames.add(prodCat.toLowerCase())
@@ -1037,7 +1039,7 @@ async function pullCrochetOrg(centralClient, orgClient, orgRow, cfg, changedTabl
       const extId = `rm-${r.id}`
       seen.add(extId)
       const reorder = Number(r['re-order_level'] ?? 10)
-      const image = await mirrorOrgImageToStorage(r.material_image || '', 'materials', 'crochet')
+      const image = await mirrorOrgImageToStorage(r.material_image || '', 'materials', 'crochet', { versionHint: r.updated_at || '' })
       let varStock = r.variation_quantity !== null && r.variation_quantity !== undefined ? Number(r.variation_quantity) : null
       if (varStock === null || Number.isNaN(varStock)) {
         varStock = 0
@@ -1196,7 +1198,7 @@ async function pullClayOrg(centralClient, orgClient, orgRow, cfg, changedTables)
       const minStock = Number(p.low_stock_threshold ?? orgRow.threshold ?? 5)
       const status = p.is_available === false || stock <= 0 ? 'Out of Stock' : computeProductStatus(stock, minStock)
       const sku = p.sku || `CF-${extId.replace(/-/g, '').slice(0, 6).toUpperCase()}`
-      const image = await mirrorOrgImageToStorage(p.image_url || '', 'products', 'clay')
+      const image = await mirrorOrgImageToStorage(p.image_url || '', 'products', 'clay', { versionHint: p.updated_at || '' })
 
       count += await upsertProduct(centralClient, orgRow, {
         externalSource: 'clay',
@@ -1224,7 +1226,7 @@ async function pullClayOrg(centralClient, orgClient, orgRow, cfg, changedTables)
       seen.add(extId)
       const stock = Math.round(Number(m.quantity_available || 0))
       const reorder = Math.round(Number(m.minimum_stock_level || 5))
-      const image = await mirrorOrgImageToStorage(m.image_url || '', 'materials', 'clay')
+      const image = await mirrorOrgImageToStorage(m.image_url || '', 'materials', 'clay', { versionHint: m.updated_at || '' })
       count += await upsertInventoryOrMaterial(centralClient, 'raw_materials', orgRow, {
         externalSource: 'clay',
         externalId: extId,
@@ -1328,7 +1330,10 @@ async function syncOrgByDbKey(dbKey, triggerType = 'interval') {
   const cfg = getAllOrgConfigs().find(c => c.dbKey === dbKey)
   if (!cfg || !cfg.dbUrl || !process.env.SUPABASE_DB_URL) return { org: cfg?.orgName || dbKey, recordsSynced: 0 }
 
-  if (activeOrgSyncs.has(dbKey)) return activeOrgSyncs.get(dbKey)
+  if (activeOrgSyncs.has(dbKey)) {
+    queuedOrgSyncs.set(dbKey, triggerType)
+    return activeOrgSyncs.get(dbKey)
+  }
 
   const work = (async () => {
     const centralPool = getSyncCentralPool(dbKey)
@@ -1581,6 +1586,13 @@ async function syncOrgByDbKey(dbKey, triggerType = 'interval') {
     return await work
   } finally {
     activeOrgSyncs.delete(dbKey)
+    if (queuedOrgSyncs.has(dbKey)) {
+      const nextTrigger = queuedOrgSyncs.get(dbKey)
+      queuedOrgSyncs.delete(dbKey)
+      setTimeout(() => {
+        syncOrgByDbKey(dbKey, nextTrigger).catch(err => console.warn(`[sync queued ${dbKey}]`, err.message))
+      }, 150)
+    }
   }
 }
 
