@@ -169,11 +169,7 @@ export default function Staff({ staff, setStaff, onSaveStaff, onDeleteStaff, onA
   }
 
 
-  const teamStaff = staff.filter(s => {
-    if (adminEmail && (s.email || '').trim().toLowerCase() === adminEmail.trim().toLowerCase()) return false
-    if (String(s.role || '').trim().toLowerCase() === 'super admin') return false
-    return true
-  })
+  const teamStaff = staff.filter(s => String(s.role || '').trim().toLowerCase() !== 'super admin')
   const admins = teamStaff.filter(s => isAdmin(s.role))
   const visible = teamStaff.filter(s =>
     (group === 'all' || (group === 'admin' ? isAdmin(s.role) : !isAdmin(s.role))) &&
