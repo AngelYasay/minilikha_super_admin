@@ -8,6 +8,7 @@ import {
   getAllOrgConfigs,
   getSupabase,
   mirrorOrgImageToStorage,
+  STORAGE_BUCKET,
 } from './supabase.js'
 import { broadcastChange } from './realtime.js'
 import { getSyncCentralPool } from './centralDb.js'
@@ -758,6 +759,48 @@ async function recalcCustomerStats(centralClient, orgRow, changedTables) {
   return updates.length
 }
 
+function getCentralStoragePrefix() {
+  const raw = String(process.env.SUPABASE_URL || '').trim()
+  if (!raw) return ''
+  try {
+    const origin = /^https?:\/\//i.test(raw) ? new URL(raw).origin : raw
+    return `${origin}/storage/v1/object/public/${STORAGE_BUCKET}/`
+  } catch {
+    return ''
+  }
+}
+
+async function loadExistingMediaMap(centralClient, tableName, orgId) {
+  const { rows } = await centralClient.query(
+    `SELECT external_id, sku, image, updated_at FROM public.${tableName} WHERE org_id = $1`,
+    [orgId]
+  )
+  const map = new Map()
+  for (const r of rows) {
+    if (r.external_id) map.set(`ext:${r.external_id}`, r)
+    if (r.sku) map.set(`sku:${String(r.sku).toLowerCase()}`, r)
+  }
+  return map
+}
+
+async function resolveSyncedImage(existingMap, extId, sku, rawUrl, folder, dbKey, sourceUpdatedAt = null) {
+  const val = String(rawUrl || '').trim()
+  if (!val) return ''
+  const prefix = getCentralStoragePrefix()
+  if (prefix && val.startsWith(prefix)) return val
+
+  const existing = existingMap?.get(`ext:${extId}`) || (sku ? existingMap?.get(`sku:${String(sku).toLowerCase()}`) : null)
+  if (existing?.image && prefix && String(existing.image).startsWith(prefix)) {
+    const srcMs = sourceUpdatedAt ? Date.parse(String(sourceUpdatedAt)) : NaN
+    const curMs = existing.updated_at ? Date.parse(String(existing.updated_at)) : NaN
+    // Reuse already-mirrored image unless the source row was updated more recently than central
+    if (!Number.isFinite(srcMs) || !Number.isFinite(curMs) || srcMs <= curMs) {
+      return existing.image
+    }
+  }
+  return mirrorOrgImageToStorage(val, folder, dbKey, { versionHint: sourceUpdatedAt || '' })
+}
+
 async function pullBeadOrg(centralClient, orgClient, orgRow, cfg, changedTables) {
   let count = 0
   const { rows: tbls } = await orgClient.query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'")
@@ -775,6 +818,7 @@ async function pullBeadOrg(centralClient, orgClient, orgRow, cfg, changedTables)
   }
 
   if (has.has('products')) {
+    const existingProdMedia = await loadExistingMediaMap(centralClient, 'products', orgRow.id)
     const { rows: prods } = await orgClient.query('SELECT * FROM public.products ORDER BY id ASC')
     const seen = new Set()
     for (const p of prods) {
@@ -782,7 +826,8 @@ async function pullBeadOrg(centralClient, orgClient, orgRow, cfg, changedTables)
       seen.add(extId)
       const stock = Number(p.stock ?? 0)
       const minStock = Number(p.min_stock ?? p.reorder_level ?? orgRow.threshold ?? 10)
-      const image = await mirrorOrgImageToStorage(p.image || '', 'products', 'bead', { versionHint: p.updated_at || '' })
+      const sku = p.sku || `BC-${extId}`
+      const image = await resolveSyncedImage(existingProdMedia, extId, sku, p.image || '', 'products', 'bead', p.updated_at)
       const prodCat = String(p.category || '').trim()
       if (prodCat) {
         activeCatNames.add(prodCat.toLowerCase())
@@ -791,7 +836,7 @@ async function pullBeadOrg(centralClient, orgClient, orgRow, cfg, changedTables)
       count += await upsertProduct(centralClient, orgRow, {
         externalSource: 'bead',
         externalId: extId,
-        sku: p.sku || `BC-${extId}`,
+        sku,
         name: p.name,
         category: prodCat || 'General',
         description: p.description || '',
@@ -835,6 +880,7 @@ async function pullBeadOrg(centralClient, orgClient, orgRow, cfg, changedTables)
   }
 
   if (has.has('materials')) {
+    const existingMatMedia = await loadExistingMediaMap(centralClient, 'raw_materials', orgRow.id)
     const { rows } = await orgClient.query('SELECT * FROM public.materials')
     const seen = new Set()
     for (const r of rows) {
@@ -842,11 +888,12 @@ async function pullBeadOrg(centralClient, orgClient, orgRow, cfg, changedTables)
       seen.add(extId)
       const stock = Number(r.stock ?? 0)
       const reorder = Number(r.reorder ?? 10)
-      const image = await mirrorOrgImageToStorage(r.image || '', 'materials', 'bead', { versionHint: r.updated_at || '' })
+      const sku = r.sku || `BC-MAT-${extId.slice(0, 6)}`
+      const image = await resolveSyncedImage(existingMatMedia, extId, sku, r.image || '', 'materials', 'bead', r.updated_at)
       count += await upsertInventoryOrMaterial(centralClient, 'raw_materials', orgRow, {
         externalSource: 'bead',
         externalId: extId,
-        sku: r.sku || `BC-MAT-${extId.slice(0, 6)}`,
+        sku,
         name: r.name,
         category: r.category || 'Beads',
         stock,
@@ -865,6 +912,15 @@ async function pullBeadOrg(centralClient, orgClient, orgRow, cfg, changedTables)
     const { rows: orders } = await orgClient.query('SELECT * FROM public.orders ORDER BY id ASC')
     const { rows: orderItems } = has.has('order_items') ? await orgClient.query('SELECT * FROM public.order_items ORDER BY id ASC') : { rows: [] }
     const custLookup = await loadCustomerLookup(centralClient)
+    const { rows: centralBeadTxRows } = await centralClient.query(
+      'SELECT * FROM public.transactions WHERE org_id = $1 AND external_source = $2',
+      [orgRow.id, 'bead']
+    )
+    const centralBeadTxMap = new Map()
+    for (const row of centralBeadTxRows) {
+      if (row.external_id) centralBeadTxMap.set(String(row.external_id), row)
+      if (row.invoice_no) centralBeadTxMap.set(`inv:${row.invoice_no}`, row)
+    }
     const seenTx = new Set()
     for (const ord of orders) {
       const extId = `order-${ord.id}`
@@ -909,7 +965,7 @@ async function pullBeadOrg(centralClient, orgClient, orgRow, cfg, changedTables)
           unitPrice: Number(i.unit_price || 0),
           lineTotal: Number(i.line_total || 0),
         })),
-      }, changedTables, null, custLookup)
+      }, changedTables, centralBeadTxMap, custLookup)
     }
     count += await reconcileDeletedExternalRows(centralClient, 'transactions', orgRow, 'bead', seenTx, changedTables)
   }
@@ -945,6 +1001,10 @@ async function pullCrochetOrg(centralClient, orgClient, orgRow, cfg, changedTabl
     }
   }
 
+  const existingCrochetProdMedia = (has.has('product_management') || has.has('products'))
+    ? await loadExistingMediaMap(centralClient, 'products', orgRow.id)
+    : null
+
   if (has.has('product_management')) {
     const { rows } = await orgClient.query('SELECT * FROM public.product_management ORDER BY product_id ASC')
     for (const r of rows) {
@@ -955,7 +1015,8 @@ async function pullCrochetOrg(centralClient, orgClient, orgRow, cfg, changedTabl
         ? fgStockByProdId.get(String(r.product_id))
         : vars.reduce((s, v) => s + (Number(v.quantity) || 0), 0)
       const minStock = Number(r.lowstock_thereshold || orgRow.threshold || 10)
-      const image = await mirrorOrgImageToStorage(r.product_image || '', 'products', 'crochet', { versionHint: r.updated_at || '' })
+      const sku = r.product_sku || `CRP-${r.product_id}`
+      const image = await resolveSyncedImage(existingCrochetProdMedia, extId, sku, r.product_image || '', 'products', 'crochet', r.updated_at || r.creation_timestamp)
       const prodCat = String(r.product_category || '').trim()
       if (prodCat) {
         activeCatNames.add(prodCat.toLowerCase())
@@ -964,7 +1025,7 @@ async function pullCrochetOrg(centralClient, orgClient, orgRow, cfg, changedTabl
       count += await upsertProduct(centralClient, orgRow, {
         externalSource: 'crochet',
         externalId: extId,
-        sku: r.product_sku || `CRP-${r.product_id}`,
+        sku,
         name: r.product_name,
         category: prodCat || 'General',
         description: r.product_description || '',
@@ -1066,6 +1127,7 @@ async function pullCrochetOrg(centralClient, orgClient, orgRow, cfg, changedTabl
   }
 
   if (has.has('raw_materials')) {
+    const existingCrochetMatMedia = await loadExistingMediaMap(centralClient, 'raw_materials', orgRow.id)
     const supplierById = new Map()
     if (has.has('suppliers')) {
       const { rows: supRows } = await orgClient.query('SELECT supplier_id, supplier_name FROM public.suppliers')
@@ -1077,7 +1139,8 @@ async function pullCrochetOrg(centralClient, orgClient, orgRow, cfg, changedTabl
       const extId = `rm-${r.id}`
       seen.add(extId)
       const reorder = Number(r['re-order_level'] ?? 10)
-      const image = await mirrorOrgImageToStorage(r.material_image || '', 'materials', 'crochet', { versionHint: r.updated_at || '' })
+      const sku = r.material_SKU || `CR-RM-${r.id}`
+      const image = await resolveSyncedImage(existingCrochetMatMedia, extId, sku, r.material_image || '', 'materials', 'crochet', r.updated_at)
       let varStock = r.variation_quantity !== null && r.variation_quantity !== undefined ? Number(r.variation_quantity) : null
       if (varStock === null || Number.isNaN(varStock)) {
         varStock = 0
@@ -1126,6 +1189,15 @@ async function pullCrochetOrg(centralClient, orgClient, orgRow, cfg, changedTabl
       for (const p of pm) pmNameById.set(String(p.product_id), p.product_name)
     }
     const custLookup = await loadCustomerLookup(centralClient)
+    const { rows: centralCrochetTxRows } = await centralClient.query(
+      'SELECT * FROM public.transactions WHERE org_id = $1 AND external_source = $2',
+      [orgRow.id, 'crochet']
+    )
+    const centralCrochetTxMap = new Map()
+    for (const row of centralCrochetTxRows) {
+      if (row.external_id) centralCrochetTxMap.set(String(row.external_id), row)
+      if (row.invoice_no) centralCrochetTxMap.set(`inv:${row.invoice_no}`, row)
+    }
 
     const seenTx = new Set()
     for (const t of txs) {
@@ -1193,7 +1265,7 @@ async function pullCrochetOrg(centralClient, orgClient, orgRow, cfg, changedTabl
         deliveryNotes: '',
         discountAmount: Number(t.discount_amount || 0),
         items: mappedItems,
-      }, changedTables, null, custLookup)
+      }, changedTables, centralCrochetTxMap, custLookup)
     }
     count += await reconcileDeletedExternalRows(centralClient, 'transactions', orgRow, 'crochet', seenTx, changedTables)
   }
@@ -1226,6 +1298,7 @@ async function pullClayOrg(centralClient, orgClient, orgRow, cfg, changedTables)
   }
 
   if (has.has('products')) {
+    const existingClayProdMedia = await loadExistingMediaMap(centralClient, 'products', orgRow.id)
     const { rows: prods } = await orgClient.query('SELECT * FROM public.products ORDER BY created_at ASC')
     const seen = new Set()
     for (const p of prods) {
@@ -1236,7 +1309,7 @@ async function pullClayOrg(centralClient, orgClient, orgRow, cfg, changedTables)
       const minStock = Number(p.low_stock_threshold ?? orgRow.threshold ?? 5)
       const status = p.is_available === false || stock <= 0 ? 'Out of Stock' : computeProductStatus(stock, minStock)
       const sku = p.sku || `CF-${extId.replace(/-/g, '').slice(0, 6).toUpperCase()}`
-      const image = await mirrorOrgImageToStorage(p.image_url || '', 'products', 'clay', { versionHint: p.updated_at || '' })
+      const image = await resolveSyncedImage(existingClayProdMedia, extId, sku, p.image_url || '', 'products', 'clay', p.updated_at)
 
       count += await upsertProduct(centralClient, orgRow, {
         externalSource: 'clay',
@@ -1257,6 +1330,7 @@ async function pullClayOrg(centralClient, orgClient, orgRow, cfg, changedTables)
   }
 
   if (has.has('raw_materials')) {
+    const existingClayMatMedia = await loadExistingMediaMap(centralClient, 'raw_materials', orgRow.id)
     const { rows: mats } = await orgClient.query('SELECT * FROM public.raw_materials ORDER BY created_at ASC')
     const seen = new Set()
     for (const m of mats) {
@@ -1264,11 +1338,12 @@ async function pullClayOrg(centralClient, orgClient, orgRow, cfg, changedTables)
       seen.add(extId)
       const stock = Math.round(Number(m.quantity_available || 0))
       const reorder = Math.round(Number(m.minimum_stock_level || 5))
-      const image = await mirrorOrgImageToStorage(m.image_url || '', 'materials', 'clay', { versionHint: m.updated_at || '' })
+      const sku = `CLAY-MAT-${extId.replace(/-/g, '').slice(0, 6).toUpperCase()}`
+      const image = await resolveSyncedImage(existingClayMatMedia, extId, sku, m.image_url || '', 'materials', 'clay', m.updated_at)
       count += await upsertInventoryOrMaterial(centralClient, 'raw_materials', orgRow, {
         externalSource: 'clay',
         externalId: extId,
-        sku: `CLAY-MAT-${extId.replace(/-/g, '').slice(0, 6).toUpperCase()}`,
+        sku,
         name: m.material_name,
         category: m.material_category || 'Clay',
         stock,

@@ -133,14 +133,40 @@ app.get('/api/events', async (req, res) => {
   })
 })
 
+let lastVercelSyncAt = 0
+let inFlightVercelSync = null
+const VERCEL_SYNC_INTERVAL_MS = 20000
+
+function maybeSyncOnVercel(req, _res, next) {
+  if (!process.env.VERCEL || req.method !== 'GET') return next()
+  const now = Date.now()
+  if (!inFlightVercelSync && now - lastVercelSyncAt >= VERCEL_SYNC_INTERVAL_MS) {
+    lastVercelSyncAt = now
+    inFlightVercelSync = Promise.all([
+      syncAllOrganizations({ triggerType: 'vercel-auto' }),
+      syncAllPeople({ triggerType: 'vercel-auto' }),
+    ])
+      .catch(err => console.warn('[vercel auto-sync]', err.message))
+      .finally(() => {
+        inFlightVercelSync = null
+      })
+  }
+  if (!inFlightVercelSync) return next()
+  // Wait briefly (up to 4s) so fresh org changes are already in Central before responding
+  Promise.race([
+    inFlightVercelSync,
+    new Promise(resolve => setTimeout(resolve, 4000)),
+  ]).finally(() => next())
+}
+
 app.use('/api/auth', authRoutes)
-app.use('/api/organizations', organizationsRoutes)
+app.use('/api/organizations', maybeSyncOnVercel, organizationsRoutes)
 app.use('/api/products', productsRouter)
 app.use('/api/categories', categoriesRouter)
 app.use('/api/inventory', inventoryRouter)
 app.use('/api/materials', materialsRouter)
 app.use('/api/customers', customersRoutes)
-app.use('/api/transactions', transactionsRoutes)
+app.use('/api/transactions', maybeSyncOnVercel, transactionsRoutes)
 app.use('/api/staff', staffRoutes)
 app.use('/api/suppliers', suppliersRoutes)
 app.use('/api/notifications', notificationsRoutes)
