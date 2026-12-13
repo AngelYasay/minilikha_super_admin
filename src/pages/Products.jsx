@@ -329,10 +329,14 @@ export default function Products({ products, setProducts, orgs, categories = {},
                       <div className="grid grid-cols-2 gap-2">
                         {orgDetails.variations.map(v => (
                           <div key={v.id} className="flex items-center gap-2.5 p-2 rounded-lg" style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
-                            <ProductThumb src={v.image} name={v.name} size={40} />
+                            <ProductThumb src={v.image || viewItem.image} name={v.name} size={40} />
                             <div className="min-w-0">
                               <div className="text-sm font-medium truncate">{v.name}</div>
-                              <div className="text-xs" style={{ color: 'var(--text-muted)' }}>{v.quantity} in stock</div>
+                              <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                                {(v.customizable || orgDetails?.customizable) && Number(v.quantity || 0) === 0
+                                  ? 'Made to order'
+                                  : `${v.quantity} in stock`}
+                              </div>
                             </div>
                           </div>
                         ))}

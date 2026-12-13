@@ -2096,15 +2096,19 @@ export async function fetchOrgProductDetails(productRow) {
         { label: 'Low Stock Threshold', value: `${Number(row.lowstock_thereshold ?? 3)} units` },
         ...(row.product_variations ? [{ label: 'Listed Variations', value: row.product_variations }] : []),
       ]
+      const parentImg = resolveOrgImageUrl(row.product_image, cfg.assetBaseUrl)
+      const isCustomizable = Boolean(row.customizable)
       const variations = (fgRows || []).map(v => ({
         id: String(v.id),
         name: v.variation_name || 'Standard',
         quantity: Number(v.variation_quantity ?? 0),
-        image: resolveOrgImageUrl(v.variation_image, cfg.assetBaseUrl),
+        image: resolveOrgImageUrl(v.variation_image, cfg.assetBaseUrl) || parentImg,
+        customizable: isCustomizable,
       }))
       return {
         source: 'crochet',
         sourceName: 'Crochet Products',
+        customizable: isCustomizable,
         description: row.product_description || '',
         fields,
         variations,
