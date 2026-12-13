@@ -169,8 +169,13 @@ export default function Staff({ staff, setStaff, onSaveStaff, onDeleteStaff, onA
   }
 
 
-  const admins = staff.filter(s => isAdmin(s.role))
-  const visible = staff.filter(s =>
+  const teamStaff = staff.filter(s => {
+    if (adminEmail && (s.email || '').trim().toLowerCase() === adminEmail.trim().toLowerCase()) return false
+    if (String(s.role || '').trim().toLowerCase() === 'super admin') return false
+    return true
+  })
+  const admins = teamStaff.filter(s => isAdmin(s.role))
+  const visible = teamStaff.filter(s =>
     (group === 'all' || (group === 'admin' ? isAdmin(s.role) : !isAdmin(s.role))) &&
     (filterOrg === 'All' || (s.orgs || []).includes(filterOrg)) &&
     [s.name, s.email, s.role, s.staffId, ...(s.orgs || [])].join(' ').toLowerCase().includes(query.toLowerCase()))
@@ -180,8 +185,8 @@ export default function Staff({ staff, setStaff, onSaveStaff, onDeleteStaff, onA
   const staffId = (s) => s.staffId || `STF-${String(s.id).slice(-3).padStart(3, '0')}`
   const tiles = [
     { key: 'admin', label: 'Admin', count: admins.length, icon: 'shield', bg: 'linear-gradient(135deg, var(--primary-light), color-mix(in srgb, var(--primary-soft) 40%, white))' },
-    { key: 'staff', label: 'Staff', count: staff.length - admins.length, icon: 'userPlus', bg: 'linear-gradient(135deg, #FFF6E3, #FDEBC8)' },
-    { key: 'all', label: 'All', count: staff.length, icon: 'users', bg: 'linear-gradient(135deg, #F3EEFF, #E6DCFB)' },
+    { key: 'staff', label: 'Staff', count: teamStaff.length - admins.length, icon: 'userPlus', bg: 'linear-gradient(135deg, #FFF6E3, #FDEBC8)' },
+    { key: 'all', label: 'All', count: teamStaff.length, icon: 'users', bg: 'linear-gradient(135deg, #F3EEFF, #E6DCFB)' },
   ]
 
   return (
