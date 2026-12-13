@@ -35,7 +35,7 @@ export function buildReport(title, scope, { orgs, transactions, products, invent
       return [o.name, orgTx.filter(x => x.status === 'Success').length, peso(netSales(orgTx, orgs))]
     })
     return {
-      summary: [['Sales', peso(netSales(tx, orgs))], ['Pending', peso(tx.filter(x => x.status === 'Pending').reduce((s, x) => s + x.amount, 0))], ['Failed', peso(tx.filter(x => x.status === 'Failed').reduce((s, x) => s + x.amount, 0))], ['Organizations', rows.length]],
+      summary: [['Sales', peso(netSales(tx, orgs))], ['Pending', peso(tx.filter(x => x.status === 'Pending').reduce((s, x) => s + x.amount, 0))], ['Cancelled', peso(tx.filter(x => x.status === 'Cancelled').reduce((s, x) => s + x.amount, 0))], ['Organizations', rows.length]],
       columns: ['Organization', 'Successful Orders', 'Sales'], rows,
     }
   }

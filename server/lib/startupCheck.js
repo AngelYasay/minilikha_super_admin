@@ -509,7 +509,7 @@ async function importLegacyOrgDataIfEmpty(existingCentralClient = null) {
         const items = beadOrderItems.filter(i => String(i.order_id) === String(ord.id))
         const pay = String(ord.payment_status || '').toLowerCase()
         const os = String(ord.order_status || '').toLowerCase()
-        const status = (os === 'cancelled' || os === 'failed' || pay === 'failed') ? 'Failed'
+        const status = (os === 'cancelled' || os === 'failed' || pay === 'failed') ? 'Cancelled'
           : (pay === 'paid' || ['delivered', 'completed', 'shipped'].includes(os)) ? 'Success' : 'Pending'
         const qty = items.reduce((s, i) => s + Number(i.quantity || 1), 0) || 1
         const summary = items.length > 1 ? `${items[0].product_name} (+${items.length - 1} more)` : (items[0]?.product_name || 'Order Items')
@@ -644,7 +644,7 @@ async function importLegacyOrgDataIfEmpty(existingCentralClient = null) {
       for (const ord of clayOrders) {
         const items = clayItems.filter(i => String(i.order_id) === String(ord.order_id))
         const rawStatus = String(ord.status || '').toLowerCase()
-        const status = (rawStatus === 'cancelled' || rawStatus === 'failed') ? 'Failed'
+        const status = (rawStatus === 'cancelled' || rawStatus === 'failed') ? 'Cancelled'
           : (['delivered', 'completed', 'paid', 'success'].includes(rawStatus)) ? 'Success' : 'Pending'
         const qty = items.reduce((s, i) => s + Number(i.quantity || 1), 0) || 1
         const summary = items.length > 1 ? `${items[0].product_name} (+${items.length - 1} more)` : (items[0]?.product_name || 'Order Items')

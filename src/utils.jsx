@@ -39,7 +39,7 @@ export function OrgBadge({ name }) {
 export function StatusBadge({ s }) {
   const map = {
     'Active': 'badge-active', 'Inactive': 'badge-inactive',
-    'Success': 'badge-success', 'Pending': 'badge-pending', 'Failed': 'badge-failed',
+    'Success': 'badge-success', 'Pending': 'badge-pending', 'Cancelled': 'badge-cancelled', 'Failed': 'badge-failed',
     'Critical Low': 'badge-critical', 'Out of Stock': 'badge-out',
     'Low Stock': 'badge-low', 'Reorder Soon': 'badge-low', 'Sufficient': 'badge-sufficient',
     'In Stock': 'badge-sufficient',

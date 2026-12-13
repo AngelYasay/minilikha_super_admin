@@ -32,7 +32,7 @@ body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--tex
 .badge-inactive { background: #f3f4f6; color: #6b7280; }
 .badge-success { background: #dcfce7; color: #16a34a; }
 .badge-pending { background: #fef9c3; color: #854d0e; }
-.badge-failed { background: #fee2e2; color: #dc2626; }
+.badge-failed, .badge-cancelled { background: #fee2e2; color: #dc2626; }
 .badge-critical { background: #fee2e2; color: #dc2626; }
 .badge-low { background: #fef9c3; color: #854d0e; }
 .badge-sufficient { background: #dcfce7; color: #16a34a; }

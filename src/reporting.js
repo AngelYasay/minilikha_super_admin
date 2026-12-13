@@ -134,7 +134,7 @@ export function buildSalesBuckets(transactions, period, timeZone, orgs, netSales
         : `${date.year}-${String(date.month + 1).padStart(2, '0')}`
     const bucket = buckets.get(key) || { key, year: date.year, month: date.month, day: date.day, txs: [], units: 0 }
     bucket.txs.push(transaction)
-    bucket.units += transaction.status === 'Failed' ? 0 : Number(transaction.items || 0)
+    bucket.units += (transaction.status === 'Cancelled' || transaction.status === 'Failed') ? 0 : Number(transaction.items || 0)
     buckets.set(key, bucket)
   }
 

@@ -105,7 +105,7 @@ export const transactionSchema = z.object({
   division: z.string().optional(),
   date: z.string().optional(),
   payment: z.string().optional(),
-  status: z.enum(['Success', 'Pending', 'Failed']).optional(),
+  status: z.enum(['Success', 'Pending', 'Cancelled']).optional(),
   taxRate: z.coerce.number().min(0).optional(),
   lineItems: z.array(z.object({
     productId: z.union([z.string(), z.number(), z.null()]).optional(),
@@ -117,7 +117,7 @@ export const transactionSchema = z.object({
 })
 
 export const transactionStatusSchema = z.object({
-  status: z.enum(['Success', 'Pending', 'Failed']),
+  status: z.enum(['Success', 'Pending', 'Cancelled']),
 })
 
 export const staffSchema = z.object({

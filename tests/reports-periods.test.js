@@ -63,9 +63,9 @@ test('drilling year to quarter to month to day preserves order and sales totals'
   assert.equal(netSales(quarterOrders), 900)
   assert.equal(netSales(monthOrders), 500)
   assert.equal(netSales(dayOrders), 300)
-  assert.equal(yearOrders.filter(row => row.status !== 'Failed').reduce((sum, row) => sum + row.items, 0), 15)
-  assert.equal(quarterOrders.filter(row => row.status !== 'Failed').reduce((sum, row) => sum + row.items, 0), 13)
-  assert.equal(monthOrders.filter(row => row.status !== 'Failed').reduce((sum, row) => sum + row.items, 0), 7)
+  assert.equal(yearOrders.filter(row => row.status !== 'Cancelled').reduce((sum, row) => sum + row.items, 0), 15)
+  assert.equal(quarterOrders.filter(row => row.status !== 'Cancelled').reduce((sum, row) => sum + row.items, 0), 13)
+  assert.equal(monthOrders.filter(row => row.status !== 'Cancelled').reduce((sum, row) => sum + row.items, 0), 7)
 
   const yearBuckets = buildSalesBuckets(yearOrders, year, 'Asia/Manila', orgs, netSales)
   const quarterBuckets = buildSalesBuckets(quarterOrders, q4, 'Asia/Manila', orgs, netSales)

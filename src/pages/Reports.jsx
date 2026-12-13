@@ -397,7 +397,7 @@ export default function Reports({ orgs, transactions, products, inventory, custo
     const netSalesTotal = Math.round(netSales(rows, orgs) * 100) / 100
     const totalOrders = rows.length
     const totalUnits = rows
-      .filter(t => t.status !== 'Failed')
+      .filter(t => t.status !== 'Cancelled' && t.status !== 'Failed')
       .reduce((s, t) => s + Number(t.items || 0), 0)
     const avgOrder = paidTx.length ? Math.round((netSalesTotal / paidTx.length) * 100) / 100 : 0
     return {
@@ -427,7 +427,7 @@ export default function Reports({ orgs, transactions, products, inventory, custo
   const orgUnits = useMemo(() => scopedOrgs.map(o => ({
     name: o.name,
     value: filteredTx
-      .filter(t => t.org === o.name && t.status !== 'Failed')
+      .filter(t => t.org === o.name && t.status !== 'Cancelled' && t.status !== 'Failed')
       .reduce((s, t) => s + Number(t.items || 0), 0),
     fill: ORG_HEX[o.color] || 'var(--primary)',
   })), [scopedOrgs, filteredTx])

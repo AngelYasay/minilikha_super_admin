@@ -111,7 +111,7 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
   // Scorecard figures (always across all transactions, not the table filters)
   const paid = transactions.filter(t => t.status === 'Success')
   const pending = transactions.filter(t => t.status === 'Pending')
-  const failed = transactions.filter(t => t.status === 'Failed')
+  const cancelled = transactions.filter(t => t.status === 'Cancelled')
   const net = netSales(transactions, orgs)
   const successRate = transactions.length ? Math.round(paid.length / transactions.length * 100) : 0
   const icon = (color, children) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
@@ -243,7 +243,7 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
         {[
           { label: 'TOTAL SALES', value: peso(net), sub: `From ${paid.length} successful sale${paid.length === 1 ? '' : 's'}`, color: '#22c55e', bg: '#dcfce7', icon: icon('#22c55e', <><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></>) },
           { label: 'AVG. ORDER VALUE', value: peso(paid.length ? net / paid.length : 0), sub: 'Per successful order', color: '#0ea5e9', bg: '#e0f2fe', icon: icon('#0ea5e9', <><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></>) },
-          { label: 'TRANSACTIONS', value: transactions.length.toLocaleString(), sub: `${failed.length} failed`, color: '#3b82f6', bg: '#dbeafe', icon: icon('#3b82f6', <><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></>) },
+          { label: 'TRANSACTIONS', value: transactions.length.toLocaleString(), sub: `${cancelled.length} cancelled`, color: '#3b82f6', bg: '#dbeafe', icon: icon('#3b82f6', <><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></>) },
           { label: 'PENDING SALES', value: pending.length.toLocaleString(), sub: `${peso(pending.reduce((s, t) => s + t.amount, 0))} awaiting payment`, color: '#d97706', bg: '#fef3c7', icon: icon('#d97706', <><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></>) },
           { label: 'SUCCESS RATE', value: `${successRate}%`, sub: `${paid.length} of ${transactions.length} transactions`, color: '#e63976', bg: 'var(--tint)', icon: icon('#e63976', <polyline points="20 6 9 17 4 12"/>) },
         ].map(s => (
@@ -265,7 +265,7 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
         </select>
         <select style={{ width: 'auto', padding: '6px 12px', fontSize: 13 }} value={filterStatus} onChange={e => { setFilterStatus(e.target.value); setPage(1) }}>
           <option value="All">All Statuses</option>
-          {['Success', 'Pending', 'Failed'].map(s => <option key={s}>{s}</option>)}
+          {['Success', 'Pending', 'Cancelled'].map(s => <option key={s}>{s}</option>)}
         </select>
         <select style={{ width: 'auto', padding: '6px 12px', fontSize: 13 }} value={filterPayment} onChange={e => { setFilterPayment(e.target.value); setPage(1) }}>
           <option value="All">All Payments</option>
@@ -467,7 +467,7 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
               <div>
                 <label className="block text-xs mb-1 font-medium">Status</label>
                 <select value={form.status} onChange={e => setForm({ ...form, status: e.target.value })}>
-                  {['Success', 'Pending', 'Failed'].map(s => <option key={s}>{s}</option>)}
+                  {['Success', 'Pending', 'Cancelled'].map(s => <option key={s}>{s}</option>)}
                 </select>
               </div>
             </div>

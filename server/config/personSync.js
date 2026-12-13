@@ -2,11 +2,8 @@ export const PERSON_SYNC_CONFIG = {
   bead: {
     orgName: 'Bead Charms',
     tables: {
-      users: {
+      staff: {
         idColumn: 'id',
-        roleColumn: 'role',
-        customerRole: 'customer',
-        externalIdPrefix: 'user-',
         fieldMap: {
           staff: {
             sourceId: 'id',
@@ -17,7 +14,13 @@ export const PERSON_SYNC_CONFIG = {
             role: 'role',
             status: 'status',
             photo: 'avatar',
+            hired: 'created_at',
           },
+        },
+      },
+      customers: {
+        idColumn: 'id',
+        fieldMap: {
           customers: {
             sourceId: 'id',
             name: 'name',

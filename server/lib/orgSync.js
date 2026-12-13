@@ -832,7 +832,7 @@ async function pullBeadOrg(centralClient, orgClient, orgRow, cfg, changedTables)
       const items = orderItems.filter(i => String(i.order_id) === String(ord.id))
       const pay = String(ord.payment_status || '').toLowerCase()
       const os = String(ord.order_status || '').toLowerCase()
-      const status = (os === 'cancelled' || os === 'failed' || pay === 'failed') ? 'Failed'
+      const status = (os === 'cancelled' || os === 'failed' || pay === 'failed') ? 'Cancelled'
         : (pay === 'paid' || ['delivered', 'completed', 'shipped'].includes(os)) ? 'Success' : 'Pending'
       const qty = items.reduce((s, i) => s + Number(i.quantity || 1), 0) || 1
       const summary = items.length > 1 ? `${items[0].product_name} (+${items.length - 1} more)` : (items[0]?.product_name || 'Order Items')
@@ -1098,7 +1098,7 @@ async function pullCrochetOrg(centralClient, orgClient, orgRow, cfg, changedTabl
       const cust = custById.get(String(t.customer_id || ''))
       const rawStatus = String(t.order_status || t.status || '').toLowerCase()
       const status = ['cancelled', 'failed'].includes(rawStatus)
-        ? 'Failed'
+        ? 'Cancelled'
         : ['confirmed', 'completed', 'delivered', 'paid', 'success'].includes(rawStatus)
           ? 'Success'
           : 'Pending'
@@ -1265,7 +1265,7 @@ async function pullClayOrg(centralClient, orgClient, orgRow, cfg, changedTables)
       seenTx.add(extId)
       const items = itemsByOrderId.get(extId) || []
       const rawStatus = String(ord.status || '').toLowerCase()
-      const status = (rawStatus === 'cancelled' || rawStatus === 'failed') ? 'Failed'
+      const status = (rawStatus === 'cancelled' || rawStatus === 'failed') ? 'Cancelled'
         : (['delivered', 'completed', 'paid', 'success'].includes(rawStatus)) ? 'Success' : 'Pending'
       const qty = items.reduce((s, i) => s + Number(i.quantity || 1), 0) || 1
       const summary = items.length > 1 ? `${items[0].product_name} (+${items.length - 1} more)` : (items[0]?.product_name || 'Order Items')
@@ -1800,18 +1800,19 @@ export async function pushChangeToOrgDb({ tableName, action, row, oldRow = null 
         if (action === 'DELETE') {
           await orgClient.query('DELETE FROM public.orders WHERE id = $1', [orderId])
         } else {
-          const orderStatus = row.status === 'Success' ? 'completed' : row.status === 'Failed' ? 'cancelled' : 'pending'
+          const orderStatus = row.status === 'Success' ? 'completed' : row.status === 'Cancelled' ? 'cancelled' : 'pending'
           await orgClient.query('UPDATE public.orders SET order_status = $1, updated_at = NOW() WHERE id = $2', [orderStatus, orderId])
         }
-      } else if (tableName === 'staff' && has.has('users') && extId?.startsWith('user-')) {
-        const userId = extId.slice(5)
+      } else if (tableName === 'staff' && (has.has('staff') || has.has('users')) && extId) {
+        const staffTable = has.has('staff') ? 'staff' : 'users'
+        const userId = extId.startsWith('user-') ? extId.slice(5) : extId
         markRecentPush(orgRow.id, 'staff', extId)
         if (action === 'DELETE') {
-          await orgClient.query('DELETE FROM public.users WHERE id::text = $1', [userId])
+          await orgClient.query(`DELETE FROM public.${staffTable} WHERE id::text = $1`, [userId])
         } else if (action === 'UPDATE') {
           const mappedRole = ['Super Admin', 'Manager'].includes(row.role) ? 'admin' : String(row.role || 'staff').toLowerCase()
           await orgClient.query(
-            'UPDATE public.users SET name = $1, email = $2, phone = $3, role = $4, status = $5, avatar = $6 WHERE id::text = $7',
+            `UPDATE public.${staffTable} SET name = $1, email = $2, phone = $3, role = $4, status = $5, avatar = $6 WHERE id::text = $7`,
             [row.name, row.email || '', row.phone || '', mappedRole, row.status || 'Active', row.photo || '', userId]
           )
         }
