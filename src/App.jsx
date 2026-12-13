@@ -123,7 +123,7 @@ export default function App() {
       const prodsRes = await productsApi.list()
       const invRes = await inventoryApi.list()
       const matRes = await materialsApi.list()
-      const txRes = await transactionsApi.list({ summary: true })
+      const txRes = await transactionsApi.list()
       const settingsRes = await loadSettings()
 
       setOrgs(orgsRes.organizations || [])
