@@ -152,18 +152,44 @@ export function ReportIcon({ type }) {
   return null
 }
 
-// Find a product's photo in the catalog (transactions only store the product name, sometimes with "(+N more)")
+// Find a product's photo in the catalog (transactions may include "(+N more)", variation "(Pink)", "[Material: ...]", or "1x " prefixes)
 export const productImage = (products = [], name, org) => {
   const raw = String(name || '').trim()
-  if (!raw) return ''
-  const base = raw.replace(/\s*\(\+\d+\s+more\)$/i, '').trim()
-  const baseLower = base.toLowerCase()
-  const exact = products.find(p => p.name === raw && (!org || p.org === org)) || products.find(p => p.name === raw)
-  if (exact?.image) return exact.image
-  const byBase =
-    products.find(p => (!org || p.org === org) && (p.name === base || p.name?.trim().toLowerCase() === baseLower)) ||
-    products.find(p => p.name === base || p.name?.trim().toLowerCase() === baseLower)
-  return byBase?.image || ''
+  if (!raw || !products.length) return ''
+
+  const clean = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase()
+  const noMore = raw.replace(/\s*\(\+\d+\s+more\)$/i, '').trim()
+  const noQty = noMore.replace(/^\d+\s*x\s+/i, '').trim()
+  const noBrackets = noQty.replace(/\s*\[[^\]]*\]\s*/g, ' ').trim()
+  let stripped = noBrackets
+  while (/\s*\([^()]*\)\s*$/.test(stripped)) {
+    stripped = stripped.replace(/\s*\([^()]*\)\s*$/, '').trim()
+  }
+
+  const candidateSet = new Set([raw, noMore, noQty, noBrackets, stripped].map(clean).filter(Boolean))
+  const scoped = org ? products.filter(p => p.org === org && p.image) : []
+  const allWithImg = products.filter(p => p.image)
+
+  for (const list of [scoped, allWithImg]) {
+    const exact = list.find(p => candidateSet.has(clean(p.name)))
+    if (exact?.image) return exact.image
+  }
+
+  // Fallback: match longest product name that is a prefix of the cleaned transaction product summary
+  const baseLower = clean(stripped || noBrackets || noMore)
+  for (const list of [scoped, allWithImg]) {
+    let best = null
+    for (const p of list) {
+      const pName = clean(p.name)
+      if (!pName || pName.length < 3) continue
+      if (baseLower === pName || baseLower.startsWith(`${pName} `) || baseLower.startsWith(`${pName}(`) || baseLower.startsWith(`${pName}[`)) {
+        if (!best || pName.length > clean(best.name).length) best = p
+      }
+    }
+    if (best?.image) return best.image
+  }
+
+  return ''
 }
 
 export function ProductThumb({ src, name = '', size = 36 }) {
