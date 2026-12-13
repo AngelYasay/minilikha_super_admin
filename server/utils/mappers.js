@@ -150,6 +150,7 @@ export function mapTransaction(row, items = []) {
     id: row.invoice_no,
     orgId: row.org_id || null,
     org: row.org_name || '',
+    customerId: row.customer_id || null,
     customer: row.customer_name,
     product: row.product_summary,
     division: row.division || '',

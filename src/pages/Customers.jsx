@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { OrgBadge, Pagination, Portal, peso, useFocusFlash } from '../utils.jsx'
+import { useEffect, useMemo, useState } from 'react'
+import { OrgBadge, StatusBadge, Pagination, Portal, peso, useFocusFlash } from '../utils.jsx'
 import { downloadCSV } from '../ReportPreview.jsx'
 import { formatDate, useAppSettings } from '../settings.js'
 
@@ -25,18 +25,74 @@ export default function Customers({ customers, orgs, toast, transactions = [], f
 
   useFocusFlash(focus, 'customers', clearFocus)
 
-  const parseCustomerDateMs = (c) => {
+  const normalizeName = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase()
+
+  const txIndex = useMemo(() => {
+    const byId = new Map()
+    const byName = new Map()
+    for (const t of transactions) {
+      if (t.customerId) {
+        const key = String(t.customerId)
+        const list = byId.get(key) || []
+        list.push(t)
+        byId.set(key, list)
+      }
+      const nameKey = normalizeName(t.customer)
+      if (nameKey) {
+        const list = byName.get(nameKey) || []
+        list.push(t)
+        byName.set(nameKey, list)
+      }
+    }
+    return { byId, byName }
+  }, [transactions])
+
+  const getCustomerTransactions = (c) => {
+    if (!c) return []
+    const unique = new Map()
+    for (const t of txIndex.byId.get(String(c.id)) || []) {
+      unique.set(String(t.uuid || t.id), t)
+    }
+    for (const t of txIndex.byName.get(normalizeName(c.name)) || []) {
+      unique.set(String(t.uuid || t.id), t)
+    }
+    return [...unique.values()]
+  }
+
+  const txDateMs = (t) => {
+    const d = Date.parse(String(t?.date || '').slice(0, 10))
+    if (Number.isFinite(d)) return d
+    const c = Date.parse(t?.createdAt || '')
+    return Number.isFinite(c) ? c : null
+  }
+
+  const getCustomerLastOrderInfo = (c) => {
+    const txList = getCustomerTransactions(c)
+    let latestMs = null
+    let latestLabel = ''
+    for (const t of txList) {
+      const ms = txDateMs(t)
+      if (ms !== null && (latestMs === null || ms > latestMs)) {
+        latestMs = ms
+        latestLabel = t.date || t.createdAt || ''
+      }
+    }
+    if (latestMs !== null) {
+      return { ms: latestMs, label: latestLabel, txCount: txList.length }
+    }
+    const orders = Number(c?.orders || 0)
     const raw = String(c?.last || '').trim()
-    if (raw && raw.toLowerCase() === 'today') {
-      const now = new Date()
-      return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-    }
-    if (raw && raw.toLowerCase() !== 'never' && raw !== '—') {
+    if (orders > 0 && raw && raw.toLowerCase() !== 'never' && raw !== '—') {
+      if (raw.toLowerCase() === 'today') {
+        const now = new Date()
+        return { ms: new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(), label: raw, txCount: 0 }
+      }
       const parsed = Date.parse(raw)
-      if (Number.isFinite(parsed)) return parsed
+      if (Number.isFinite(parsed)) {
+        return { ms: parsed, label: raw, txCount: 0 }
+      }
     }
-    const updated = Date.parse(c?.updatedAt || '')
-    return Number.isFinite(updated) ? updated : null
+    return { ms: null, label: '', txCount: txList.length }
   }
 
   const nowMs = Date.now()
@@ -54,9 +110,10 @@ export default function Customers({ customers, orgs, toast, transactions = [], f
 
   const filtered = customers
     .filter(c => {
-      const orders = Number(c.orders || 0)
+      const info = getCustomerLastOrderInfo(c)
+      const orders = Math.max(Number(c.orders || 0), info.txCount)
       const total = Number(c.total || 0)
-      const dateMs = parseCustomerDateMs(c)
+      const dateMs = info.ms
       const matchesOrders =
         filterOrders === 'All' ||
         (filterOrders === 'has_orders' && orders > 0) ||
@@ -78,8 +135,8 @@ export default function Customers({ customers, orgs, toast, transactions = [], f
       return (filterOrg === 'All' || (c.orgs || []).includes(filterOrg)) && matchesOrders && matchesPeriod && matchesSearch
     })
     .sort((a, b) => {
-      const am = parseCustomerDateMs(a)
-      const bm = parseCustomerDateMs(b)
+      const am = getCustomerLastOrderInfo(a).ms
+      const bm = getCustomerLastOrderInfo(b).ms
       if (am === null && bm === null) return 0
       if (am === null) return 1
       if (bm === null) return -1
@@ -94,19 +151,20 @@ export default function Customers({ customers, orgs, toast, transactions = [], f
     downloadCSV(
       'minilikha-customers.csv',
       ['Customer ID', 'Name', 'Email', 'Phone', 'Organizations', 'Total Orders', 'Total Spent', 'Last Order'],
-      filtered.map(c => [`CUS-${String(customers.indexOf(c) + 1).padStart(3, '0')}`, c.name, c.email, c.phone, (c.orgs || []).join('; '), c.orders, c.total, formatDate(c.last, settings)])
+      filtered.map(c => {
+        const lastInfo = getCustomerLastOrderInfo(c)
+        return [`CUS-${String(customers.indexOf(c) + 1).padStart(3, '0')}`, c.name, c.email, c.phone, (c.orgs || []).join('; '), c.orders, c.total, lastInfo.label ? formatDate(lastInfo.label, settings) : '—']
+      })
     )
     toast({ msg: 'Customers CSV downloaded.', type: 'success' })
   }
 
   const customerTx = viewItem
-    ? transactions
-        .filter(t => (t.customer || '').trim().toLowerCase() === (viewItem.name || '').trim().toLowerCase())
-        .sort((a, b) => {
-          const ad = Date.parse(String(a.date || '').slice(0, 10)) || Date.parse(a.createdAt || '') || 0
-          const bd = Date.parse(String(b.date || '').slice(0, 10)) || Date.parse(b.createdAt || '') || 0
-          return sortOrder === 'oldest' ? ad - bd : bd - ad
-        })
+    ? getCustomerTransactions(viewItem).sort((a, b) => {
+        const ad = txDateMs(a) || 0
+        const bd = txDateMs(b) || 0
+        return sortOrder === 'oldest' ? ad - bd : bd - ad
+      })
     : []
 
   return (
@@ -153,18 +211,21 @@ export default function Customers({ customers, orgs, toast, transactions = [], f
         <table>
           <thead><tr><th>CUSTOMER ID</th><th>CUSTOMER NAME</th><th>EMAIL</th><th>CONTACT NUMBER</th><th>ORGANIZATIONS</th><th>TOTAL ORDERS</th><th>TOTAL SPENT</th><th>LAST ORDER</th></tr></thead>
           <tbody>
-            {paged.map((c) => (
-              <tr key={c.id} data-focus-id={`customers:${c.id}`} onClick={() => setViewItem(c)} style={{ cursor: 'pointer' }} title="Click to view customer details & order history">
-                <td className="font-mono text-xs whitespace-nowrap" style={{ color: 'var(--primary)', fontWeight: 600 }}>CUS-{String(customers.indexOf(c) + 1).padStart(3, '0')}</td>
-                <td className="font-medium text-sm">{c.name}</td>
-                <td className="text-xs">{c.email || '—'}</td>
-                <td className="text-xs">{c.phone || '—'}</td>
-                <td><div className="flex flex-wrap gap-1">{[...new Set(c.orgs || [])].map(o => <OrgBadge key={o} name={o} />)}</div></td>
-                <td className="text-sm">{c.orders}</td>
-                <td className="text-sm font-medium">{peso(c.total)}</td>
-                <td className="text-xs whitespace-nowrap">{formatDate(c.last, settings)}</td>
-              </tr>
-            ))}
+            {paged.map((c) => {
+              const lastInfo = getCustomerLastOrderInfo(c)
+              return (
+                <tr key={c.id} data-focus-id={`customers:${c.id}`} onClick={() => setViewItem(c)} style={{ cursor: 'pointer' }} title="Click to view customer details & order history">
+                  <td className="font-mono text-xs whitespace-nowrap" style={{ color: 'var(--primary)', fontWeight: 600 }}>CUS-{String(customers.indexOf(c) + 1).padStart(3, '0')}</td>
+                  <td className="font-medium text-sm">{c.name}</td>
+                  <td className="text-xs">{c.email || '—'}</td>
+                  <td className="text-xs">{c.phone || '—'}</td>
+                  <td><div className="flex flex-wrap gap-1">{[...new Set(c.orgs || [])].map(o => <OrgBadge key={o} name={o} />)}</div></td>
+                  <td className="text-sm">{c.orders}</td>
+                  <td className="text-sm font-medium">{peso(c.total)}</td>
+                  <td className="text-xs whitespace-nowrap">{lastInfo.label ? formatDate(lastInfo.label, settings) : '—'}</td>
+                </tr>
+              )
+            })}
             {filtered.length === 0 && <tr><td colSpan={8} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>No customers found.</td></tr>}
           </tbody>
         </table>
@@ -198,13 +259,14 @@ export default function Customers({ customers, orgs, toast, transactions = [], f
               ) : (
                 <div className="table-wrap">
                   <table className="table-soft">
-                    <thead><tr><th>Invoice</th><th>Date</th><th>Organization</th><th style={{ textAlign: 'right' }}>Amount</th></tr></thead>
+                    <thead><tr><th>Invoice</th><th>Date</th><th>Organization</th><th>Status</th><th style={{ textAlign: 'right' }}>Amount</th></tr></thead>
                     <tbody>
                       {customerTx.map(tx => (
-                        <tr key={tx.id}>
+                        <tr key={tx.uuid || tx.id}>
                           <td className="font-mono text-xs whitespace-nowrap">{tx.id}</td>
                           <td className="text-xs whitespace-nowrap">{formatDate(tx.date, settings)}</td>
                           <td><OrgBadge name={tx.org} /></td>
+                          <td><StatusBadge s={tx.status} /></td>
                           <td className="text-xs font-semibold whitespace-nowrap" style={{ textAlign: 'right' }}>{peso(tx.amount)}</td>
                         </tr>
                       ))}
