@@ -441,21 +441,37 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
                 </table>
               </div>
             </div>
-            <div className="flex flex-col gap-1 p-3 rounded-xl text-sm" style={{ background: 'var(--tint)' }}>
-              <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Subtotal</span><span>{peso((() => {
-                if (Number(activeDetailTx.subtotal || 0) > 0) return Number(activeDetailTx.subtotal)
-                const lineItemsSum = (activeDetailTx.lineItems || []).reduce((s, li) => s + Number(li.total ?? (Number(li.qty || 1) * Number(li.price || 0))), 0)
-                if (lineItemsSum > 0) return lineItemsSum
-                return Math.max(0, Number(activeDetailTx.amount || 0) - Number(activeDetailTx.shippingFee || 0) + Number(activeDetailTx.discountAmount || 0))
-              })())}</span></div>
-              {Number(activeDetailTx.shippingFee || 0) > 0 && (
-                <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Shipping Fee</span><span>{peso(activeDetailTx.shippingFee)}</span></div>
-              )}
-              {Number(activeDetailTx.discountAmount || 0) > 0 && (
-                <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Discount</span><span style={{ color: '#15803d' }}>-{peso(activeDetailTx.discountAmount)}</span></div>
-              )}
-              <div className="flex justify-between font-bold text-base pt-1" style={{ borderTop: '1px solid var(--border)' }}><span>Grand Total</span><span style={{ color: 'var(--primary)' }}>{peso(activeDetailTx.amount)}</span></div>
-            </div>
+            {(() => {
+              const grandTotalVal = Number(activeDetailTx.amount || 0)
+              const shippingVal = Number(activeDetailTx.shippingFee || 0)
+              const discountVal = Number(activeDetailTx.discountAmount || 0)
+              const lineItemsSum = (activeDetailTx.lineItems || []).reduce((s, li) => s + Number(li.lineTotal ?? li.total ?? (Number(li.qty || 1) * Number(li.price || 0))), 0)
+              const subtotalVal = Number(activeDetailTx.subtotal || 0) > 0
+                ? Number(activeDetailTx.subtotal)
+                : (lineItemsSum > 0 ? lineItemsSum : Math.max(0, grandTotalVal - shippingVal + discountVal))
+              const explicitVat = Math.max(0, Math.round((grandTotalVal - subtotalVal - shippingVal + discountVal) * 100) / 100)
+              const vatableSalesVal = explicitVat > 0
+                ? Math.max(0, Math.round((grandTotalVal - explicitVat) * 100) / 100)
+                : Math.round((grandTotalVal / 1.12) * 100) / 100
+              const vatVal = explicitVat > 0
+                ? explicitVat
+                : Math.max(0, Math.round((grandTotalVal - vatableSalesVal) * 100) / 100)
+
+              return (
+                <div className="flex flex-col gap-1 p-3 rounded-xl text-sm" style={{ background: 'var(--tint)' }}>
+                  <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Subtotal</span><span>{peso(subtotalVal)}</span></div>
+                  {shippingVal > 0 && (
+                    <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Shipping Fee</span><span>{peso(shippingVal)}</span></div>
+                  )}
+                  {discountVal > 0 && (
+                    <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Discount</span><span style={{ color: '#15803d' }}>-{peso(discountVal)}</span></div>
+                  )}
+                  <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>VAT (12%)</span><span>{peso(vatVal)}</span></div>
+                  <div className="flex justify-between font-bold text-base pt-1" style={{ borderTop: '1px solid var(--border)' }}><span>Grand Total</span><span style={{ color: 'var(--primary)' }}>{peso(grandTotalVal)}</span></div>
+                  <div className="flex justify-between text-xs pt-1" style={{ borderTop: '1px dashed var(--border)', color: 'var(--text-muted)' }}><span>Vatable Sales (Sales excl. VAT)</span><span>{peso(vatableSalesVal)}</span></div>
+                </div>
+              )
+            })()}
             <div className="flex justify-end gap-2 mt-4">
               <button className="btn-ghost" onClick={() => setDetailTx(null)}>Close</button>
             </div>
