@@ -1,4 +1,4 @@
-import { peso, netSales, taxRateFor } from './utils.jsx'
+import { peso, grossSales, netSales, taxRateFor } from './utils.jsx'
 import { formatDate, formatDateTime, getBusinessForScope, getSettings, useAppSettings } from './settings.js'
 import logo from './assets/minilikha-logo.png'
 
@@ -29,7 +29,6 @@ export function buildReport(title, scope, { orgs, transactions, products, invent
     columns: ['Product ID', 'Product', 'Organization', 'Category', 'Retail', 'Cost', 'Margin', 'Stock', 'Status'],
     rows: prods.map(p => [p.sku, p.name, p.org, p.category, peso(p.retail), peso(p.cost), `${Math.round((p.retail > 0 ? (p.retail - p.cost) / p.retail : 0) * 100)}%`, p.stock, p.status]),
   }
-  const grossSales = (list) => list.reduce((s, x) => s + (x.status === 'Success' ? Number(x.amount || 0) : 0), 0)
   const vatableAmount = (x) => Number(x.amount || 0) / (1 + taxRateFor(orgs, x.org) / 100)
 
   if (t.includes('financial')) {
