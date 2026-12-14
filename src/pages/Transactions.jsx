@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { OrgBadge, StatusBadge, Pagination, ProductThumb, productImage, peso, netSales, taxRateFor, Portal, ConfirmModal, useFocusFlash } from '../utils.jsx'
+import { OrgBadge, StatusBadge, Pagination, ProductThumb, productImage, peso, grossSales, taxRateFor, Portal, ConfirmModal, useFocusFlash } from '../utils.jsx'
 import { formatDate, useAppSettings } from '../settings.js'
 
 export default function Transactions({ transactions, setTransactions, orgs, products = [], customers = [], toast, invoicePrefix = 'ML-INV-', onRecordSale, onUpdateTxStatus, onDeleteTx, focus, clearFocus }) {
@@ -143,7 +143,7 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
   const paid = transactions.filter(t => t.status === 'Success')
   const pending = transactions.filter(t => t.status === 'Pending')
   const cancelled = transactions.filter(t => t.status === 'Cancelled')
-  const net = netSales(transactions, orgs)
+  const net = grossSales(transactions)
   const successRate = transactions.length ? Math.round(paid.length / transactions.length * 100) : 0
   const icon = (color, children) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
 

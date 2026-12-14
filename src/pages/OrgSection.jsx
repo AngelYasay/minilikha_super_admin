@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { peso, netSales } from '../utils.jsx'
+import { peso, grossSales } from '../utils.jsx'
 
 export const ORG_HEX = { bead: '#e63976', crochet: '#22c55e', clay: '#3b82f6' }
 
@@ -9,7 +9,7 @@ export default function OrgSection({ org, index = 0, orgs = [org], products, tra
   const orgProducts = products.filter(p => p.org === org.name)
   const orgInv = inventory.filter(i => i.org === org.name)
   const alerts = orgInv.filter(i => i.status !== 'Sufficient' && i.status !== 'In Stock')
-  const sales = netSales(orgTx, orgs)
+  const sales = grossSales(orgTx)
   const share = totalSales ? Math.round((sales / totalSales) * 100) : 0
   const thumbs = orgProducts.filter(p => p.image).slice(0, 3)
   const [brokenThumbs, setBrokenThumbs] = useState({})

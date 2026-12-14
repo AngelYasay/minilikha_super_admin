@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import OrgSection from './OrgSection.jsx'
-import { StatusBadge, Portal, ConfirmModal, Pagination, peso, netSales, useFocusFlash } from '../utils.jsx'
+import { StatusBadge, Portal, ConfirmModal, Pagination, peso, grossSales, useFocusFlash } from '../utils.jsx'
 import { uploadsApi } from '../api/resources.js'
 import { formatDate, useAppSettings } from '../settings.js'
 
 export default function Organizations({ orgs, setOrgs, onSaveOrg, onDeleteOrg, onToggleOrgStatus, toast, products, transactions, inventory, openOrg, setPage, openProducts, focus, clearFocus }) {
   const settings = useAppSettings()
-  const totalSales = netSales(transactions, orgs)
+  const totalSales = grossSales(transactions)
   const [showModal, setShowModal] = useState(false)
   const [editItem, setEditItem] = useState(null)
   const [confirm, setConfirm] = useState(null)
@@ -142,7 +142,7 @@ export default function Organizations({ orgs, setOrgs, onSaveOrg, onDeleteOrg, o
                   </button>
                 </td>
                 <td>{products.filter(p => p.org === org.name).length} items</td>
-                <td>{peso(netSales(transactions.filter(t => t.org === org.name), orgs))}</td>
+                <td>{peso(grossSales(transactions.filter(t => t.org === org.name)))}</td>
                 <td className="text-xs">{formatDate(org.established, settings)}</td>
                 <td>
                   <div className="flex gap-3">

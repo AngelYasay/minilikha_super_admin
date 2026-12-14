@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AreaChart, Area, BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
-import { peso, pesoAxis, StatusBadge, ProductThumb, productImage, netSales } from '../utils.jsx'
+import { peso, pesoAxis, StatusBadge, ProductThumb, productImage, grossSales } from '../utils.jsx'
 import { formatDate, resolveTimeZone, useAppSettings } from '../settings.js'
 import { getReportDateKey, getReportDateParts } from '../reporting.js'
 import { getDashboardPeriodBounds, getDashboardPeriodOptions, isWithinDashboardPeriodRange } from '../dashboardFilters.js'
@@ -59,7 +59,7 @@ export default function OrgDashboard({ orgName, orgs, products, transactions, in
     const tx = dated.filter(t =>
       t.parts.year === year && t.parts.month === month && (day === null || t.parts.day === day)
     )
-    return { month: label, sales: netSales(tx, orgs), orders: tx.length }
+    return { month: label, sales: grossSales(tx), orders: tx.length }
   }
   const monthBuckets = (startYear, startMonth, endYear, endMonth) => {
     const buckets = []
@@ -125,7 +125,7 @@ export default function OrgDashboard({ orgName, orgs, products, transactions, in
       minStock: Number(p.minStock ?? fallbackMinStock),
     }
   })
-  const monthSales = dateMode === 'all' ? trend[5]?.sales || 0 : netSales(filteredTx, orgs)
+  const monthSales = dateMode === 'all' ? trend[5]?.sales || 0 : grossSales(filteredTx)
   const previousSales = trend.length > 1 ? trend[trend.length - 2].sales : 0
   const salesGrowth = previousSales ? Math.round(((trend[trend.length - 1].sales - previousSales) / previousSales) * 100) : 0
   const totalOrders = filteredTx.length

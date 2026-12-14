@@ -25,8 +25,9 @@ export function parseLocalDate(val) {
   return isNaN(d.getTime()) ? null : d
 }
 
-// Sales totals: only successful transactions count, adjusted by each organization's configured rate (default 12%)
+// Sales totals: only successful transactions count
 export const taxRateFor = (orgs = [], name) => { const r = parseFloat(orgs.find(o => o.name === name)?.tax); return isNaN(r) ? 12 : r }
+export const grossSales = (txs = []) => txs.reduce((s, t) => s + (t.status === 'Success' ? Number(t.amount || 0) : 0), 0)
 const netAmount = (t, orgs) => (t.status === 'Success' ? t.amount / (1 + taxRateFor(orgs, t.org) / 100) : 0)
 export const netSales = (txs = [], orgs) => txs.reduce((s, t) => s + netAmount(t, orgs), 0)
 

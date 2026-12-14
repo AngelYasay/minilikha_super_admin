@@ -5,7 +5,7 @@ import {
   RadialBar,
   PolarAngleAxis,
 } from 'recharts'
-import { StatusBadge, OrgBadge, ReportIcon, ProductThumb, Pagination, peso, netSales, productImage } from '../utils.jsx'
+import { StatusBadge, OrgBadge, ReportIcon, ProductThumb, Pagination, peso, grossSales, productImage } from '../utils.jsx'
 import ReportPreview, { buildReport } from '../ReportPreview.jsx'
 import { ORG_HEX } from './OrgSection.jsx'
 import { PageHeader, CardHead, Icon, KpiCard } from '../ui.jsx'
@@ -393,16 +393,15 @@ export default function Reports({ orgs, transactions, products, inventory, custo
 
   const summarize = (rows) => {
     const paidTx = rows.filter(t => t.status === 'Success')
-    const grossSales = paidTx.reduce((s, t) => s + Number(t.amount || 0), 0)
-    const netSalesTotal = Math.round(netSales(rows, orgs) * 100) / 100
+    const totalGross = Math.round(grossSales(rows) * 100) / 100
     const totalOrders = rows.length
     const totalUnits = rows
       .filter(t => t.status !== 'Cancelled' && t.status !== 'Failed')
       .reduce((s, t) => s + Number(t.items || 0), 0)
-    const avgOrder = paidTx.length ? Math.round((netSalesTotal / paidTx.length) * 100) / 100 : 0
+    const avgOrder = paidTx.length ? Math.round((totalGross / paidTx.length) * 100) / 100 : 0
     return {
-      grossSales,
-      net_sales: netSalesTotal,
+      grossSales: totalGross,
+      net_sales: totalGross,
       orders: totalOrders,
       units: totalUnits,
       avg_order: avgOrder,
@@ -420,7 +419,7 @@ export default function Reports({ orgs, transactions, products, inventory, custo
   })
 
   const chartSeries = useMemo(
-    () => buildSalesBuckets(filteredTx, period, resolveTimeZone(settings?.timezone), orgs, netSales),
+    () => buildSalesBuckets(filteredTx, period, resolveTimeZone(settings?.timezone), orgs, grossSales),
     [filteredTx, period, orgs, settings]
   )
 

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { LineChart, Line, Legend, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
-import { OrgBadge, StatusBadge, ProductThumb, productImage, peso, pesoAxis, netSales } from '../utils.jsx'
+import { OrgBadge, StatusBadge, ProductThumb, productImage, peso, pesoAxis, grossSales, netSales } from '../utils.jsx'
 import { ORG_HEX } from './OrgSection.jsx'
 import { PageHeader, KpiCard, Segmented, CardHead, Icon } from '../ui.jsx'
 import { formatDate, resolveTimeZone, useAppSettings } from '../settings.js'
@@ -73,8 +73,7 @@ export default function Dashboard({ setPage, orgs: allOrgs, products: allProduct
   const latestParts = dated.reduce((latestDate, tx) =>
     !latestDate || getReportDateKey(tx.parts) > getReportDateKey(latestDate) ? tx.parts : latestDate, null)
   const latest = latestParts ? new Date(latestParts.year, latestParts.month, latestParts.day) : new Date()
-  const grossSales = (txs = []) => txs.reduce((s, t) => s + (t.status === 'Success' ? Number(t.amount || 0) : 0), 0)
-  const value = (tx, key) => key === 'sales' ? netSales(tx, allOrgs) : tx.length
+  const value = (tx, key) => key === 'sales' ? grossSales(tx) : tx.length
   const buildBucket = (year, month, day, label) => {
     const tx = dated.filter(t => t.parts.year === year && t.parts.month === month && (day === null || t.parts.day === day))
     const row = { month: label, gross: grossSales(tx), sales: value(tx, 'sales'), orders: value(tx, 'orders'), all: value(tx, metric) }
@@ -126,11 +125,11 @@ export default function Dashboard({ setPage, orgs: allOrgs, products: allProduct
   const delta = (a, b) => (b ? Math.round(((a - b) / b) * 1000) / 10 : 0)
 
   const totalGrossSales = grossSales(transactions)
-  const totalSales = netSales(transactions, allOrgs)
-  const vatableSales = totalSales
+  const totalSales = totalGrossSales
+  const vatableSales = netSales(transactions, allOrgs)
   const totalOrders = transactions.length
   const lowStock = inventory.filter(i => i.status !== 'Sufficient' && i.status !== 'In Stock')
-  const salesShare = orgs.map(o => ({ name: o.name, value: netSales(transactions.filter(t => t.org === o.name), allOrgs), color: ORG_HEX[o.color] || 'var(--primary)' }))
+  const salesShare = orgs.map(o => ({ name: o.name, value: grossSales(transactions.filter(t => t.org === o.name)), color: ORG_HEX[o.color] || 'var(--primary)' }))
 
   const pickable = products.filter(p => p.stock > 0)
   const featured = pickable.length ? pickable[Math.floor(Date.now() / 86400000) % pickable.length] : null
