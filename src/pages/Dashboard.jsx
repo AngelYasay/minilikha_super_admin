@@ -73,10 +73,11 @@ export default function Dashboard({ setPage, orgs: allOrgs, products: allProduct
   const latestParts = dated.reduce((latestDate, tx) =>
     !latestDate || getReportDateKey(tx.parts) > getReportDateKey(latestDate) ? tx.parts : latestDate, null)
   const latest = latestParts ? new Date(latestParts.year, latestParts.month, latestParts.day) : new Date()
+  const grossSales = (txs = []) => txs.reduce((s, t) => s + (t.status === 'Success' ? Number(t.amount || 0) : 0), 0)
   const value = (tx, key) => key === 'sales' ? netSales(tx, allOrgs) : tx.length
   const buildBucket = (year, month, day, label) => {
     const tx = dated.filter(t => t.parts.year === year && t.parts.month === month && (day === null || t.parts.day === day))
-    const row = { month: label, sales: value(tx, 'sales'), orders: value(tx, 'orders'), all: value(tx, metric) }
+    const row = { month: label, gross: grossSales(tx), sales: value(tx, 'sales'), orders: value(tx, 'orders'), all: value(tx, metric) }
     allOrgs.forEach(o => { row[`org_${o.id}`] = value(tx.filter(t => t.org === o.name), metric) })
     return row
   }
@@ -120,11 +121,13 @@ export default function Dashboard({ setPage, orgs: allOrgs, products: allProduct
             return monthBuckets(start.year, start.month, end.year, end.month, start.year !== end.year)
           })()
         : []
-  const cur = series[series.length - 1] || { sales: 0, orders: 0 }
-  const prev = series[series.length - 2] || { sales: 0, orders: 0 }
+  const cur = series[series.length - 1] || { gross: 0, sales: 0, orders: 0 }
+  const prev = series[series.length - 2] || { gross: 0, sales: 0, orders: 0 }
   const delta = (a, b) => (b ? Math.round(((a - b) / b) * 1000) / 10 : 0)
 
+  const totalGrossSales = grossSales(transactions)
   const totalSales = netSales(transactions, allOrgs)
+  const vatableSales = totalSales
   const totalOrders = transactions.length
   const lowStock = inventory.filter(i => i.status !== 'Sufficient' && i.status !== 'In Stock')
   const salesShare = orgs.map(o => ({ name: o.name, value: netSales(transactions.filter(t => t.org === o.name), allOrgs), color: ORG_HEX[o.color] || 'var(--primary)' }))
@@ -227,10 +230,10 @@ export default function Dashboard({ setPage, orgs: allOrgs, products: allProduct
       )}
 
       <div className="grid grid-cols-4 gap-4 mb-5 stagger">
-        <KpiCard icon="revenue" label="Total Sales" value={peso(totalSales)} trend={`${Math.abs(delta(cur.sales, prev.sales))}%`} up={cur.sales >= prev.sales} note={comparisonNote} />
+        <KpiCard icon="revenue" label="Total Sales" value={peso(totalGrossSales)} trend={`${Math.abs(delta(cur.gross, prev.gross))}%`} up={cur.gross >= prev.gross} note={comparisonNote} />
+        <KpiCard icon="revenue" label="Vatable Sales (Sales excl. VAT)" value={peso(vatableSales)} trend={`${Math.abs(delta(cur.sales, prev.sales))}%`} up={cur.sales >= prev.sales} note={comparisonNote} />
         <KpiCard icon="orders" label="Total Orders" value={totalOrders.toLocaleString()} trend={`${Math.abs(delta(cur.orders, prev.orders))}%`} up={cur.orders >= prev.orders} note={comparisonNote} />
         <KpiCard icon="box" label="Total Products" value={products.length} trend={`${orgs.length} orgs`} note="across catalogs" />
-        <KpiCard icon="alert" label="Low Stock Alerts" value={`${lowStock.length} items`} trend="need reorder" up={false} note="" />
       </div>
 
       <div className="grid grid-cols-3 gap-4 mb-4">
