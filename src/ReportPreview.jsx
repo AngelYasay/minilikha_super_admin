@@ -1,4 +1,4 @@
-import { peso, netSales } from './utils.jsx'
+import { peso, netSales, taxRateFor } from './utils.jsx'
 import { formatDate, formatDateTime, getBusinessForScope, getSettings, useAppSettings } from './settings.js'
 import logo from './assets/minilikha-logo.png'
 
@@ -29,20 +29,35 @@ export function buildReport(title, scope, { orgs, transactions, products, invent
     columns: ['Product ID', 'Product', 'Organization', 'Category', 'Retail', 'Cost', 'Margin', 'Stock', 'Status'],
     rows: prods.map(p => [p.sku, p.name, p.org, p.category, peso(p.retail), peso(p.cost), `${Math.round((p.retail > 0 ? (p.retail - p.cost) / p.retail : 0) * 100)}%`, p.stock, p.status]),
   }
+  const grossSales = (list) => list.reduce((s, x) => s + (x.status === 'Success' ? Number(x.amount || 0) : 0), 0)
+  const vatableAmount = (x) => Number(x.amount || 0) / (1 + taxRateFor(orgs, x.org) / 100)
+
   if (t.includes('financial')) {
     const rows = orgs.filter(o => inScope(o.name)).map(o => {
       const orgTx = tx.filter(x => x.org === o.name)
-      return [o.name, orgTx.filter(x => x.status === 'Success').length, peso(netSales(orgTx, orgs))]
+      return [o.name, orgTx.filter(x => x.status === 'Success').length, peso(grossSales(orgTx)), peso(netSales(orgTx, orgs))]
     })
     return {
-      summary: [['Sales', peso(netSales(tx, orgs))], ['Pending', peso(tx.filter(x => x.status === 'Pending').reduce((s, x) => s + x.amount, 0))], ['Cancelled', peso(tx.filter(x => x.status === 'Cancelled').reduce((s, x) => s + x.amount, 0))], ['Organizations', rows.length]],
-      columns: ['Organization', 'Successful Orders', 'Sales'], rows,
+      summary: [
+        ['Total Sales', peso(grossSales(tx))],
+        ['Vatable Sales (Excl. VAT)', peso(netSales(tx, orgs))],
+        ['Pending', peso(tx.filter(x => x.status === 'Pending').reduce((s, x) => s + x.amount, 0))],
+        ['Cancelled', peso(tx.filter(x => x.status === 'Cancelled').reduce((s, x) => s + x.amount, 0))],
+        ['Organizations', rows.length],
+      ],
+      columns: ['Organization', 'Successful Orders', 'Total Sales', 'Vatable Sales (Excl. VAT)'], rows,
     }
   }
   return {
-    summary: [['Sales', peso(netSales(tx, orgs))], ['Transactions', tx.length], ['Successful', tx.filter(x => x.status === 'Success').length], ['Avg. Order', peso(tx.length ? tx.reduce((s, x) => s + x.amount, 0) / tx.length : 0)]],
-    columns: ['Transaction', 'Date', 'Customer', 'Organization', 'Items', 'Amount', 'Status'],
-    rows: tx.map(x => [x.id, formatDate(x.date, settings), x.customer, x.org, x.items, peso(x.amount), x.status]),
+    summary: [
+      ['Total Sales', peso(grossSales(tx))],
+      ['Vatable Sales (Excl. VAT)', peso(netSales(tx, orgs))],
+      ['Transactions', tx.length],
+      ['Successful', tx.filter(x => x.status === 'Success').length],
+      ['Avg. Order', peso(tx.length ? tx.reduce((s, x) => s + x.amount, 0) / tx.length : 0)],
+    ],
+    columns: ['Transaction', 'Date', 'Customer', 'Organization', 'Items', 'Amount', 'Vatable Sales', 'Status'],
+    rows: tx.map(x => [x.id, formatDate(x.date, settings), x.customer, x.org, x.items, peso(x.amount), peso(vatableAmount(x)), x.status]),
   }
 }
 
