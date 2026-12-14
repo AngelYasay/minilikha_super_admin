@@ -25,9 +25,9 @@ export function parseLocalDate(val) {
   return isNaN(d.getTime()) ? null : d
 }
 
-// Sales totals: count all non-cancelled transactions (matching the three organizations' dashboards)
+// Sales totals: count completed (Success) transactions only
 export const taxRateFor = (orgs = [], name) => { const r = parseFloat(orgs.find(o => o.name === name)?.tax); return isNaN(r) ? 12 : r }
-const isCountedSale = (t) => t.status !== 'Cancelled' && t.status !== 'Failed'
+const isCountedSale = (t) => t.status === 'Success'
 export const grossSales = (txs = []) => txs.reduce((s, t) => s + (isCountedSale(t) ? Number(t.amount || 0) : 0), 0)
 const netAmount = (t, orgs) => (isCountedSale(t) ? Number(t.amount || 0) / (1 + taxRateFor(orgs, t.org) / 100) : 0)
 export const netSales = (txs = [], orgs) => txs.reduce((s, t) => s + netAmount(t, orgs), 0)
