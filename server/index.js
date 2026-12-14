@@ -135,7 +135,7 @@ app.get('/api/events', async (req, res) => {
 
 let lastVercelSyncAt = 0
 let inFlightVercelSync = null
-const VERCEL_SYNC_INTERVAL_MS = 20000
+const VERCEL_SYNC_INTERVAL_MS = 15000
 
 function maybeSyncOnVercel(req, _res, next) {
   if (!process.env.VERCEL || req.method !== 'GET') return next()
@@ -152,19 +152,19 @@ function maybeSyncOnVercel(req, _res, next) {
       })
   }
   if (!inFlightVercelSync) return next()
-  // Wait briefly (up to 4s) so fresh org changes are already in Central before responding
+  // Wait up to 12s so org transactions/sales finish syncing before Vercel suspends the lambda
   Promise.race([
     inFlightVercelSync,
-    new Promise(resolve => setTimeout(resolve, 4000)),
+    new Promise(resolve => setTimeout(resolve, 12000)),
   ]).finally(() => next())
 }
 
 app.use('/api/auth', authRoutes)
 app.use('/api/organizations', maybeSyncOnVercel, organizationsRoutes)
-app.use('/api/products', productsRouter)
+app.use('/api/products', maybeSyncOnVercel, productsRouter)
 app.use('/api/categories', categoriesRouter)
-app.use('/api/inventory', inventoryRouter)
-app.use('/api/materials', materialsRouter)
+app.use('/api/inventory', maybeSyncOnVercel, inventoryRouter)
+app.use('/api/materials', maybeSyncOnVercel, materialsRouter)
 app.use('/api/customers', maybeSyncOnVercel, customersRoutes)
 app.use('/api/transactions', maybeSyncOnVercel, transactionsRoutes)
 app.use('/api/staff', maybeSyncOnVercel, staffRoutes)
@@ -173,7 +173,7 @@ app.use('/api/notifications', notificationsRoutes)
 app.use('/api/settings', settingsRouter)
 app.use('/api/security-questions', securityQuestionsRouter)
 app.use('/api/activity-logs', activityLogsRouter)
-app.use('/api/reports', reportsRoutes)
+app.use('/api/reports', maybeSyncOnVercel, reportsRoutes)
 app.use('/api/uploads', uploadsRoutes)
 app.use('/api/sync', syncRoutes)
 
