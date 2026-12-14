@@ -133,13 +133,13 @@ export default function Dashboard({ setPage, orgs: allOrgs, products: allProduct
 
   const pickable = products.filter(p => p.stock > 0)
   const featured = pickable.length ? pickable[Math.floor(Date.now() / 86400000) % pickable.length] : null
-  const ranking = hasDataFilters
+  const ranking = (hasDataFilters || orgFilter !== 'All')
     ? [...transactions.reduce((map, tx) => {
         const key = String(tx.customerId || tx.customer || '').trim().toLowerCase()
         if (!key) return map
         const entry = map.get(key) || { id: key, name: tx.customer, total: 0, orders: 0 }
         entry.orders += 1
-        if (tx.status === 'Success') entry.total += Number(tx.amount || 0)
+        if (tx.status !== 'Cancelled' && tx.status !== 'Failed') entry.total += Number(tx.amount || 0)
         map.set(key, entry)
         return map
       }, new Map()).values()].sort((a, b) => b.total - a.total).slice(0, 5)
@@ -333,7 +333,7 @@ export default function Dashboard({ setPage, orgs: allOrgs, products: allProduct
         </div>
 
         <div className="card">
-          <CardHead title="Top Customers" sub={hasDataFilters ? 'Ranked by filtered sales' : 'Ranked by lifetime spend'}>
+          <CardHead title="Top Customers" sub={(hasDataFilters || orgFilter !== 'All') ? 'Ranked by filtered sales' : 'Ranked by lifetime spend'}>
             <button className="text-xs font-semibold" style={{ color: 'var(--primary)' }} onClick={() => setPage('customers')}>View All →</button>
           </CardHead>
           {ranking.map((c, i) => (

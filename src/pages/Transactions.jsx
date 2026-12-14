@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { OrgBadge, StatusBadge, Pagination, ProductThumb, productImage, peso, grossSales, taxRateFor, Portal, ConfirmModal, useFocusFlash } from '../utils.jsx'
-import { formatDate, useAppSettings } from '../settings.js'
+import { formatDate, resolveTimeZone, useAppSettings } from '../settings.js'
+import { getReportDateKey, getReportDateParts } from '../reporting.js'
 
 export default function Transactions({ transactions, setTransactions, orgs, products = [], customers = [], toast, invoicePrefix = 'ML-INV-', onRecordSale, onUpdateTxStatus, onDeleteTx, focus, clearFocus }) {
   const settings = useAppSettings()
+  const timeZone = resolveTimeZone(settings?.timezone)
   const [filterOrg, setFilterOrg] = useState('All')
   const [filterStatus, setFilterStatus] = useState('All')
   const [filterPayment, setFilterPayment] = useState('All')
@@ -125,7 +127,8 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
   }
 
   const filtered = sortedTransactions.filter(tx => {
-    const txDateKey = String(tx.date || '').slice(0, 10)
+    const parts = getReportDateParts(tx.date, timeZone)
+    const txDateKey = parts ? getReportDateKey(parts) : String(tx.date || '').slice(0, 10)
     return (
       (filterOrg === 'All' || tx.org === filterOrg) &&
       (filterStatus === 'All' || tx.status === filterStatus) &&
@@ -139,12 +142,12 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
   })
   const curPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / PER_PAGE)))
 
-  // Scorecard figures (always across all transactions, not the table filters)
-  const paid = transactions.filter(t => t.status === 'Success')
-  const pending = transactions.filter(t => t.status === 'Pending')
-  const cancelled = transactions.filter(t => t.status === 'Cancelled')
-  const net = grossSales(transactions)
-  const successRate = transactions.length ? Math.round(paid.length / transactions.length * 100) : 0
+  // Scorecard figures reflect active table filters
+  const paid = filtered.filter(t => t.status === 'Success')
+  const pending = filtered.filter(t => t.status === 'Pending')
+  const cancelled = filtered.filter(t => t.status === 'Cancelled')
+  const net = grossSales(filtered)
+  const successRate = filtered.length ? Math.round(paid.length / filtered.length * 100) : 0
   const icon = (color, children) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
 
   const orgProducts = products.filter(p => p.org === form.org)
