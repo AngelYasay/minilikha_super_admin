@@ -176,12 +176,16 @@ function entitiesForRow(dbKey, tableName, row) {
 }
 
 function normalizeRole(rawRole) {
-  const role = String(rawRole || '').trim().toLowerCase()
-  if (role === 'super admin' || role === 'superadmin') return 'Super Admin'
-  if (role.includes('admin') || role.includes('manager')) return 'Manager'
-  if (role.includes('inventory') || role.includes('clerk')) return 'Inventory Clerk'
-  if (role.includes('cashier') || role.includes('sales')) return 'Cashier'
-  return 'Staff'
+  const cleaned = String(rawRole || '').trim().replace(/\s+/g, ' ')
+  if (!cleaned) return 'Staff'
+  const lower = cleaned.toLowerCase()
+  if (lower === 'super admin' || lower === 'superadmin') return 'Super Admin'
+  if (lower === 'admin') return 'Admin'
+  if (lower === 'staff') return 'Staff'
+  if (lower === 'manager') return 'Manager'
+  if (lower === 'cashier') return 'Cashier'
+  // Preserve exact multi-word org positions (e.g. "Clay Artist / Sculptor", "Production Clerk", "Dispatch Staff")
+  return cleaned
 }
 
 function normalizeStatus(rawStatus) {

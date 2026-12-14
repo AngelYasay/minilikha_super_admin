@@ -16,8 +16,17 @@ const presetFor = (role) => {
   const r = ROLES.find(x => x.name === role) || ROLES[ROLES.length - 1]
   return Object.fromEntries(MODULES.map(m => [m, r.grant(m)]))
 }
-const isAdmin = (role) => role === 'Super Admin' || role === 'Manager'
-const roleClass = (role) => role === 'Super Admin' ? 'badge-critical' : role === 'Manager' ? 'badge-bead' : role === 'Staff' ? 'badge-inactive' : 'badge-clay'
+const isAdmin = (role) => {
+  const r = String(role || '').toLowerCase()
+  return r.includes('admin') || r.includes('manager') || r.includes('supervisor')
+}
+const roleClass = (role) => {
+  const r = String(role || '').toLowerCase()
+  if (r.includes('super admin')) return 'badge-critical'
+  if (r.includes('admin') || r.includes('manager') || r.includes('supervisor')) return 'badge-bead'
+  if (r === 'staff') return 'badge-inactive'
+  return 'badge-clay'
+}
 
 const fmtDate = (d, settings = getSettings()) => d ? formatDate(d, settings) : '—'
 const yearsWorking = (d) => {
@@ -218,7 +227,6 @@ export default function Staff({ staff, setStaff, onSaveStaff, onDeleteStaff, onA
           <option value="All">Organization: All</option>
           {orgs.map(org => <option key={org.id} value={org.name}>{org.name}</option>)}
         </select>
-        <button className="btn-primary flex items-center gap-1.5" style={{ height: 40, borderRadius: 12 }} onClick={openAdd}><Icon name="plus" size={16} /> New Staff</button>
         <button className="btn-ghost flex items-center justify-center" style={{ width: 40, height: 40, padding: 0, borderRadius: 12, color: 'var(--primary)' }} title="Sync now & reset view" aria-label="Sync now & reset view" onClick={() => { setQuery(''); setGroup('all'); setPage(1); onSyncNow?.() }}><Icon name="refresh" size={17} /></button>
       </div>
 
@@ -237,8 +245,7 @@ export default function Staff({ staff, setStaff, onSaveStaff, onDeleteStaff, onA
                 <div className="text-xs mt-2 truncate w-full" style={{ color: 'var(--text-muted)' }} title={(s.orgs || []).join(', ')}>{orgs.length > 0 && (s.orgs || []).length === orgs.length ? 'All organizations' : (s.orgs || []).join(', ') || 'No organization'}</div>
               </div>
               <div className="actions">
-                <button onClick={() => setSelectedStaff(s)}><Icon name="eye" size={15} /> View</button>
-                <button onClick={() => openEdit(s)}><Icon name="edit" size={15} /> Edit</button>
+                <button onClick={() => setSelectedStaff(s)} style={{ width: '100%' }}><Icon name="eye" size={15} /> View</button>
               </div>
             </div>
           ))}
@@ -247,7 +254,7 @@ export default function Staff({ staff, setStaff, onSaveStaff, onDeleteStaff, onA
       ) : (
         <div className="card overflow-x-auto" style={{ padding: 8 }}>
           <table className="table-soft" style={{ minWidth: 900 }}>
-            <thead><tr><th>Staff ID</th><th>Staff Member</th><th>Position</th><th>Assigned Org</th><th>Status</th><th>Last Login</th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
+            <thead><tr><th>Staff ID</th><th>Staff Member</th><th>Role / Position</th><th>Assigned Org</th><th>Status</th><th>Last Login</th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
             <tbody>
               {paged.map(s => (
                 <tr key={s.id} data-focus-id={`staff:${s.id}`}>
@@ -259,18 +266,14 @@ export default function Staff({ staff, setStaff, onSaveStaff, onDeleteStaff, onA
                     </div>
                   </td>
                   <td>
-                    <select value={s.role} onChange={e => assignRole(s, e.target.value)} title="Assign position" className={roleClass(s.role)} style={{ width: 'auto', padding: '3px 8px', fontSize: 12, fontWeight: 600, borderRadius: 20, cursor: 'pointer' }}>
-                      {ROLES.map(r => <option key={r.name}>{r.name}</option>)}
-                    </select>
+                    <span className={`${roleClass(s.role)} px-2.5 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap`}>{s.role || 'Staff'}</span>
                   </td>
                   <td><div className="flex flex-col items-start gap-1">{(s.orgs || []).map((o, i) => <span key={i} className="whitespace-nowrap"><OrgBadge name={o} /></span>)}</div></td>
-                  <td><button onClick={() => toggleStatus(s)}><StatusBadge s={s.status} /></button></td>
+                  <td><StatusBadge s={s.status} /></td>
                   <td className="text-xs whitespace-nowrap">{formatDateTime(s.last, settings)}</td>
                   <td>
                     <div className="flex gap-3 justify-end">
-                      <button onClick={() => setSelectedStaff(s)} style={{ color: 'var(--text-muted)', fontSize: 13, fontWeight: 600 }}>View</button>
-                      <button onClick={() => openEdit(s)} style={{ color: 'var(--primary)', fontSize: 13, fontWeight: 600 }}>Edit</button>
-                      <button onClick={() => setConfirm(s)} style={{ color: '#dc2626', fontSize: 13, fontWeight: 600 }}>Delete</button>
+                      <button onClick={() => setSelectedStaff(s)} style={{ color: 'var(--primary)', fontSize: 13, fontWeight: 600 }}>View</button>
                     </div>
                   </td>
                 </tr>
@@ -308,108 +311,17 @@ export default function Staff({ staff, setStaff, onSaveStaff, onDeleteStaff, onA
               ))}
             </div>
 
-            <div className="p-6">
+            <div className="p-6 flex flex-col gap-5">
+              <ProfileSection title="Organization & Role">
+                <InfoRow label="Organization" value={(selectedStaff.orgs || []).length ? (selectedStaff.orgs || []).join(', ') : '—'} />
+                <InfoRow label="Role / Position" value={selectedStaff.role || 'Staff'} />
+                <InfoRow label="Access Level" value={isAdmin(selectedStaff.role) ? 'Admin / Management' : 'Staff'} />
+              </ProfileSection>
               <ProfileSection title="Contact">
                 <InfoRow label="Email" value={selectedStaff.email} />
                 <InfoRow label="Phone" value={selectedStaff.phone} />
                 <InfoRow label="Address" value={selectedStaff.address} />
               </ProfileSection>
-            </div>
-          </div>
-        </div>
-      </Portal>}
-
-      {confirm && <ConfirmModal msg={`Remove "${confirm.name}" from staff?`} onConfirm={() => handleDelete(confirm.id)} onCancel={() => setConfirm(null)} />}
-
-      {showModal && <Portal>
-        <div className="modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="card" style={{ width: 'min(720px, 94vw)', maxHeight: '90vh', display: 'flex', flexDirection: 'column', padding: 0 }} onClick={e => e.stopPropagation()} role="dialog" aria-label={editItem ? 'Edit staff member' : 'Add staff member'}>
-            <div className="flex justify-between items-start gap-4 px-6 pt-5 pb-4" style={{ borderBottom: '1px solid color-mix(in srgb, var(--border) 55%, white)' }}>
-              <div>
-                <h2 className="font-bold text-lg">{editItem ? 'Edit Staff Member' : 'Add Staff Member'}</h2>
-                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{editItem ? `${editItem.name} · ${staffId(editItem)}` : 'Fill in the profile and access for this team member.'}</p>
-                <div className="mt-3"><Segmented value={editTab} onChange={setEditTab} options={[['profile', 'Profile'], ['access', 'Role & Permissions']]} /></div>
-              </div>
-              <button onClick={() => setShowModal(false)} aria-label="Close" style={{ color: 'var(--text-muted)' }}><Icon name="x" size={18} /></button>
-            </div>
-
-            <div className="px-6 py-5" style={{ overflowY: 'auto' }}>
-              {editTab === 'profile' && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="col-span-2 flex items-center gap-4 pb-2">
-                    <label className="dropzone" style={{ width: 64, height: 64, borderRadius: '50%' }}>
-                      {form.photo ? <img src={form.photo} alt="Staff avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Photo</span>}
-                      <input type="file" accept="image/*" style={{ display: 'none' }} onChange={e => handlePhoto(e.target.files[0])} />
-                    </label>
-                    <div className="flex flex-col gap-1">
-                      <div className="text-xs font-medium">Staff Avatar</div>
-                      <div className="flex gap-3 text-xs">
-                        <label className="cursor-pointer font-semibold" style={{ color: 'var(--primary)' }}>
-                          {form.photo ? 'Change photo' : 'Upload photo'}
-                          <input type="file" accept="image/*" style={{ display: 'none' }} onChange={e => handlePhoto(e.target.files[0])} />
-                        </label>
-                        {form.photo && <button type="button" className="font-semibold" style={{ color: '#dc2626' }} onClick={() => setForm({ ...form, photo: '' })}>Remove</button>}
-                      </div>
-                    </div>
-                  </div>
-                  <Field label="Full Name *"><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Staff full name" /></Field>
-                  <Field label="Email Address"><input value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="staff@minilikha.com" type="email" /></Field>
-                  <Field label="Contact Number"><input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} placeholder="+63 9XX XXX XXXX" /></Field>
-                  <Field label="Address"><input value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} placeholder="City, Province" /></Field>
-                  <Field label="Date Hired"><input type="date" value={form.hired} onChange={e => setForm({ ...form, hired: e.target.value })} /></Field>
-                  <Field label="Employment Type">
-                    <select value={form.employment} onChange={e => setForm({ ...form, employment: e.target.value })}>{['Full-time', 'Part-time', 'Contract', 'Intern'].map(t => <option key={t}>{t}</option>)}</select>
-                  </Field>
-                  <Field label="Status">
-                    <select value={form.status} onChange={e => setForm({ ...form, status: e.target.value })}><option>Active</option><option>Inactive</option></select>
-                  </Field>
-                  <Field label="Assigned Organizations">
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {orgs.map(o => <button key={o.id} type="button" className={`chip ${form.orgs.includes(o.name) ? 'on' : ''}`} onClick={() => toggleOrg(o.name)} aria-pressed={form.orgs.includes(o.name)}>{o.name}</button>)}
-                    </div>
-                  </Field>
-                </div>
-              )}
-
-              {editTab === 'access' && (
-                <div>
-                  <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>Choose a role to apply its access preset, then fine-tune individual modules.</p>
-                  <div className="grid grid-cols-5 gap-2 mb-4">
-                    {ROLES.map(r => (
-                      <button key={r.name} type="button" className={`role-chip ${form.role === r.name ? 'active' : ''}`} onClick={() => setForm({ ...form, role: r.name, perms: presetFor(r.name) })}>
-                        <div className="text-sm font-semibold" style={{ color: form.role === r.name ? 'var(--primary)' : 'var(--text)' }}>{r.name}</div>
-                        <div style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.35, marginTop: 2 }}>{r.desc}</div>
-                      </button>
-                    ))}
-                  </div>
-                  <div className="table-wrap">
-                    <table className="table-soft">
-                      <thead><tr><th>Module</th><th style={{ textAlign: 'center', width: 100 }}>View</th><th style={{ textAlign: 'center', width: 100 }}>Edit</th><th style={{ textAlign: 'center', width: 100 }}>Delete</th></tr></thead>
-                      <tbody>
-                        {Object.entries(form.perms).map(([module, p]) => (
-                          <tr key={module}>
-                            <td className="text-sm font-medium">{module}</td>
-                            {['view', 'edit', 'del'].map(k => (
-                              <td key={k} style={{ textAlign: 'center' }}>
-                                <input type="checkbox" style={{ width: 'auto', cursor: 'pointer', accentColor: 'var(--primary)' }} checked={p[k]} aria-label={`${module} ${k}`}
-                                  onChange={() => setForm({ ...form, perms: { ...form.perms, [module]: { ...p, [k]: !p[k] } } })} />
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="flex justify-between gap-3 px-6 py-4" style={{ borderTop: '1px solid color-mix(in srgb, var(--border) 55%, white)' }}>
-              {editItem ? <button className="btn-ghost" style={{ color: '#dc2626' }} onClick={() => { setShowModal(false); setConfirm(editItem) }}>Delete Staff</button> : <span />}
-              <div className="flex gap-2">
-                <button className="btn-ghost" onClick={() => setShowModal(false)}>Cancel</button>
-                <button className="btn-primary" onClick={handleSave}>{editItem ? 'Save Changes' : 'Add Staff Member'}</button>
-              </div>
             </div>
           </div>
         </div>
