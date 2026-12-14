@@ -231,7 +231,7 @@ export default function Dashboard({ setPage, orgs: allOrgs, products: allProduct
 
       <div className="grid grid-cols-4 gap-4 mb-5 stagger">
         <KpiCard icon="revenue" label="Total Sales" value={peso(totalGrossSales)} trend={`${Math.abs(delta(cur.gross, prev.gross))}%`} up={cur.gross >= prev.gross} note={comparisonNote} />
-        <KpiCard icon="revenue" label="Vatable Sales (Sales excl. VAT)" value={peso(vatableSales)} trend={`${Math.abs(delta(cur.sales, prev.sales))}%`} up={cur.sales >= prev.sales} note={comparisonNote} />
+        <KpiCard icon="revenue" label="Vatable Sales (Sales excl. VAT)" value={peso(vatableSales)} />
         <KpiCard icon="orders" label="Total Orders" value={totalOrders.toLocaleString()} trend={`${Math.abs(delta(cur.orders, prev.orders))}%`} up={cur.orders >= prev.orders} note={comparisonNote} />
         <KpiCard icon="box" label="Total Products" value={products.length} trend={`${orgs.length} orgs`} note="across catalogs" />
       </div>
