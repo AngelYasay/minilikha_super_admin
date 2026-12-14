@@ -442,7 +442,12 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
               </div>
             </div>
             <div className="flex flex-col gap-1 p-3 rounded-xl text-sm" style={{ background: 'var(--tint)' }}>
-              <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Subtotal</span><span>{peso(activeDetailTx.subtotal ?? Math.max(0, Number(activeDetailTx.amount || 0) - Number(activeDetailTx.shippingFee || 0) + Number(activeDetailTx.discountAmount || 0)))}</span></div>
+              <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Subtotal</span><span>{peso((() => {
+                if (Number(activeDetailTx.subtotal || 0) > 0) return Number(activeDetailTx.subtotal)
+                const lineItemsSum = (activeDetailTx.lineItems || []).reduce((s, li) => s + Number(li.total ?? (Number(li.qty || 1) * Number(li.price || 0))), 0)
+                if (lineItemsSum > 0) return lineItemsSum
+                return Math.max(0, Number(activeDetailTx.amount || 0) - Number(activeDetailTx.shippingFee || 0) + Number(activeDetailTx.discountAmount || 0))
+              })())}</span></div>
               {Number(activeDetailTx.shippingFee || 0) > 0 && (
                 <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Shipping Fee</span><span>{peso(activeDetailTx.shippingFee)}</span></div>
               )}

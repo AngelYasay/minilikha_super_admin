@@ -543,6 +543,7 @@ async function upsertTransaction(centralClient, orgRow, tx, changedTables, exist
       cur.invoice_no === tx.invoiceNo &&
       cur.status === tx.status &&
       Number(cur.amount) === Number(tx.amount) &&
+      Number(cur.subtotal || 0) === Number(tx.subtotal || 0) &&
       dateOnly(cur.tx_date) === dateOnly(tx.txDate) &&
       cur.customer_name === tx.customerName &&
       cur.product_summary === tx.productSummary &&
@@ -941,8 +942,13 @@ async function pullBeadOrg(centralClient, orgClient, orgRow, cfg, changedTables)
       const qty = items.reduce((s, i) => s + Number(i.quantity || 1), 0) || 1
       const summary = items.length > 1 ? `${items[0].product_name} (+${items.length - 1} more)` : (items[0]?.product_name || 'Order Items')
       const amount = Number(ord.total || 0)
-      const subtotal = Math.round((amount / 1.12) * 100) / 100
-      const taxAmount = Math.round((amount - subtotal) * 100) / 100
+      const shippingFee = Number(ord.shipping_fee || 0)
+      const itemsSum = Math.round(items.reduce((s, i) => s + Number(i.line_total || (Number(i.quantity || 1) * Number(i.unit_price || 0))), 0) * 100) / 100
+      const rawSubtotal = Number(ord.subtotal || 0)
+      const subtotal = rawSubtotal > 0
+        ? rawSubtotal
+        : (itemsSum > 0 ? itemsSum : Math.max(0, Math.round((amount - shippingFee) * 100) / 100))
+      const taxAmount = Math.max(0, Math.round((amount - subtotal - shippingFee) * 100) / 100)
       const txDate = ord.placed_at ? new Date(ord.placed_at).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10)
 
       count += await upsertTransaction(centralClient, orgRow, {
@@ -1241,12 +1247,17 @@ async function pullCrochetOrg(centralClient, orgClient, orgRow, cfg, changedTabl
         ? `${mappedItems[0].productName} (+${mappedItems.length - 1} more)`
         : (mappedItems[0]?.productName || t.product_summary || `Crochet Order #${extId}`)
       const amount = Number(t.total_amount ?? t.amount ?? 0)
-      const subtotal = t.subtotal !== undefined && t.subtotal !== null
-        ? Number(t.subtotal)
-        : Math.round((amount / 1.12) * 100) / 100
-      const taxAmount = t.tax_amount !== undefined && t.tax_amount !== null
-        ? Number(t.tax_amount)
-        : Math.max(0, Math.round((amount - subtotal) * 100) / 100)
+      const shippingFee = Number(t.shipping_fee || 0)
+      const discountAmount = Number(t.discount_amount || 0)
+      const itemsSum = Math.round(mappedItems.reduce((sum, li) => sum + Number(li.lineTotal || 0), 0) * 100) / 100
+      const rawSubtotal = Number(t.subtotal || 0)
+      const subtotal = rawSubtotal > 0
+        ? rawSubtotal
+        : (itemsSum > 0 ? itemsSum : Math.max(0, Math.round((amount - shippingFee + discountAmount) * 100) / 100))
+      const rawTax = t.vat_amount ?? t.tax_amount
+      const taxAmount = rawTax !== undefined && rawTax !== null && Number(rawTax) > 0
+        ? Number(rawTax)
+        : Math.max(0, Math.round((amount - subtotal - shippingFee + discountAmount) * 100) / 100)
       const txDate = t.tx_date || (t.created_at ? new Date(t.created_at).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10))
       const invoiceNo = (t.txn_code && String(t.txn_code).trim()) || t.invoice_no || `CR-${extId}`
 
