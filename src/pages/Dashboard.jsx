@@ -26,7 +26,7 @@ export default function Dashboard({ setPage, orgs: allOrgs, products: allProduct
   const orgs = allOrgs.filter(o => inOrg(o.name))
   const products = allProducts.filter(p => inOrg(p.org))
   const scopedTransactions = useMemo(
-    () => allTx.filter(tx => inOrg(tx.org)),
+    () => allTx.filter(tx => tx.status === 'Success' && inOrg(tx.org)),
     [allTx, orgFilter]
   )
   const dateOptions = useMemo(
@@ -47,7 +47,7 @@ export default function Dashboard({ setPage, orgs: allOrgs, products: allProduct
   const changeOrgFilter = (org) => {
     setOrgFilter(org)
     if (dateMode === 'all') return
-    const options = getDashboardPeriodOptions(allTx.filter(tx => org === 'All' || tx.org === org), dateMode, timeZone)
+    const options = getDashboardPeriodOptions(allTx.filter(tx => tx.status === 'Success' && (org === 'All' || tx.org === org)), dateMode, timeZone)
     if (options.length) {
       setDateFrom(options[0].value)
       setDateTo(options[options.length - 1].value)
