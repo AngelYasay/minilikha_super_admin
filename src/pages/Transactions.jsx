@@ -442,8 +442,7 @@ export default function Transactions({ transactions, setTransactions, orgs, prod
               </div>
             </div>
             <div className="flex flex-col gap-1 p-3 rounded-xl text-sm" style={{ background: 'var(--tint)' }}>
-              <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Subtotal</span><span>{peso(activeDetailTx.subtotal ?? (activeDetailTx.amount / (1 + taxRateFor(orgs, activeDetailTx.org) / 100)))}</span></div>
-              <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Tax ({activeDetailTx.taxRate ?? taxRateFor(orgs, activeDetailTx.org)}%)</span><span>{peso(activeDetailTx.taxAmount ?? (activeDetailTx.amount - activeDetailTx.amount / (1 + taxRateFor(orgs, activeDetailTx.org) / 100)))}</span></div>
+              <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Subtotal</span><span>{peso(activeDetailTx.subtotal ?? Math.max(0, Number(activeDetailTx.amount || 0) - Number(activeDetailTx.shippingFee || 0) + Number(activeDetailTx.discountAmount || 0)))}</span></div>
               {Number(activeDetailTx.shippingFee || 0) > 0 && (
                 <div className="flex justify-between"><span style={{ color: 'var(--text-muted)' }}>Shipping Fee</span><span>{peso(activeDetailTx.shippingFee)}</span></div>
               )}
