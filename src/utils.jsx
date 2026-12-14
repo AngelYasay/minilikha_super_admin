@@ -25,7 +25,7 @@ export function parseLocalDate(val) {
   return isNaN(d.getTime()) ? null : d
 }
 
-// Sales totals: count completed (Success) transactions only
+// Sales totals: count completed (Success) transactions using actual order totals (matching org dashboards)
 export const taxRateFor = (orgs = [], name) => { const r = parseFloat(orgs.find(o => o.name === name)?.tax); return isNaN(r) ? 12 : r }
 const isCountedSale = (t) => t.status === 'Success'
 export const grossSales = (txs = []) => txs.reduce((s, t) => s + (isCountedSale(t) ? Number(t.amount || 0) : 0), 0)
