@@ -392,13 +392,11 @@ export default function Reports({ orgs, transactions, products, inventory, custo
   )
 
   const summarize = (rows) => {
-    const paidTx = rows.filter(t => t.status === 'Success')
+    const countedTx = rows.filter(t => t.status !== 'Cancelled' && t.status !== 'Failed')
     const totalGross = Math.round(grossSales(rows) * 100) / 100
     const totalOrders = rows.length
-    const totalUnits = rows
-      .filter(t => t.status !== 'Cancelled' && t.status !== 'Failed')
-      .reduce((s, t) => s + Number(t.items || 0), 0)
-    const avgOrder = paidTx.length ? Math.round((totalGross / paidTx.length) * 100) / 100 : 0
+    const totalUnits = countedTx.reduce((s, t) => s + Number(t.items || 0), 0)
+    const avgOrder = countedTx.length ? Math.round((totalGross / countedTx.length) * 100) / 100 : 0
     return {
       grossSales: totalGross,
       net_sales: totalGross,
